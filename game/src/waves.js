@@ -1,55 +1,31 @@
 import { nextRandom } from './state.js';
+import { buildFormationSpawns, fireRaijinBossPattern, updateWindSlipstreams } from './patterns.js';
 import { spawnPopup, spawnShards, spawnShockwave, triggerHitstop, triggerShake } from './scoring.js';
+import { distPointToSegment } from './ribbon.js';
 
 export function spawnWave(state, waveNumber) {
   state.wave = waveNumber;
   state.waveKills = 0;
   state.waveProgress = 0;
   state.waveBannerTimer = 1.6;
-  state.spawnQueue = [];
-
-  const isBossWave = waveNumber % 5 === 0;
-  if (isBossWave) {
-    state.spawnQueue.push('raijin');
-    const escorts = Math.min(6, 2 + Math.floor(waveNumber / 2));
-    for (let i = 0; i < escorts; i++) {
-      state.spawnQueue.push(i % 2 === 0 ? 'darter' : 'lantern');
-    }
-    state.waveQuota = state.spawnQueue.length;
-    return;
-  }
-
-  const count = Math.min(24, 6 + waveNumber * 2);
-  state.waveQuota = count;
-  for (let i = 0; i < count; i++) {
-    const roll = nextRandom(state);
-    if (waveNumber >= 6 && roll < 0.16) {
-      state.spawnQueue.push('dragon');
-    } else if (waveNumber >= 4 && roll < 0.36) {
-      state.spawnQueue.push('ironprow');
-    } else if (waveNumber >= 3 && roll < 0.56) {
-      state.spawnQueue.push('lantern');
-    } else if (waveNumber >= 2 && roll < 0.78) {
-      state.spawnQueue.push('swooper');
-    } else {
-      state.spawnQueue.push('darter');
-    }
-  }
+  state.spawnQueue = buildFormationSpawns(state, waveNumber);
+  state.waveQuota = state.spawnQueue.length;
 }
 
 export function stepWaveAndEnemies(state, dt, audio) {
   if (state.waveBannerTimer > 0) {
     state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
   }
+  updateWindSlipstreams(state, dt);
 
   if (state.spawnQueue.length > 0) {
     state.spawnTimer -= dt;
-    const maxConcurrent = Math.min(11, 4 + state.wave);
+    const maxConcurrent = Math.min(13, 5 + state.wave);
     const activeCount = state.enemies.filter((e) => e.alive).length;
     if (state.spawnTimer <= 0 && activeCount < maxConcurrent) {
-      const kind = state.spawnQueue.shift();
-      spawnEnemyEntity(state, kind);
-      state.spawnTimer = Math.max(0.45, 1.35 - state.wave * 0.08);
+      const next = state.spawnQueue.shift();
+      spawnEnemyEntity(state, next.kind, next.pos);
+      state.spawnTimer = Math.max(0.4, 1.25 - state.wave * 0.08);
     }
   }
 
@@ -92,12 +68,29 @@ export function stepWaveAndEnemies(state, dt, audio) {
     }
   }
 
+  for (let i = state.thunderLanes.length - 1; i >= 0; i--) {
+    const lane = state.thunderLanes[i];
+    lane.age += dt;
+    if (lane.age >= lane.telegraph + lane.active) {
+      state.thunderLanes.splice(i, 1);
+      continue;
+    }
+    if (lane.age >= lane.telegraph && p.alive && p.invuln <= 0) {
+      const x2 = lane.x1 + Math.cos(lane.angle) * 1400;
+      const y2 = lane.y1 + Math.sin(lane.angle) * 1400;
+      if (distPointToSegment(p.x, p.y, lane.x1, lane.y1, x2, y2) <= lane.width * 0.45 + p.radius) {
+        handlePlayerHit(state, { id: 0, kind: 'raijin', x: p.x, y: p.y, radius: 24 }, 'RAIJIN THUNDER LANE', { x: p.x, y: p.y }, audio);
+        return;
+      }
+    }
+  }
+
   for (const proj of state.projectiles) {
     if (!proj.alive) continue;
     proj.x += proj.vx * dt;
     proj.y += proj.vy * dt;
     proj.age += dt;
-    if (proj.x < -30 || proj.x > state.width + 30 || proj.y < 50 || proj.y > state.height + 30 || proj.age > 5) {
+    if (proj.x < -30 || proj.x > state.width + 30 || proj.y < 50 || proj.y > state.height + 30 || proj.age > 5.5) {
       proj.alive = false;
       continue;
     }
@@ -108,7 +101,7 @@ export function stepWaveAndEnemies(state, dt, audio) {
     }
     if (p.alive && p.invuln <= 0 && d <= p.radius + proj.radius - 1) {
       proj.alive = false;
-      handlePlayerHit(state, proj, 'RAIJIN EMBER STREAMER', { x: proj.x, y: proj.y }, audio);
+      handlePlayerHit(state, proj, 'RAIJIN THUNDER ORB', { x: proj.x, y: proj.y }, audio);
       return;
     }
   }
@@ -144,8 +137,8 @@ export function spawnEnemyEntity(state, kind, customPos = null) {
     vx: 0,
     vy: 0,
     angle,
-    radius: 22,
-    speed: 175 * speedScale,
+    radius: 25,
+    speed: 178 * speedScale,
     primaryColor: '#FF4422',
     accentColor: '#FFE4D6',
     telegraph: customPos ? 0 : 0.45,
@@ -154,54 +147,55 @@ export function spawnEnemyEntity(state, kind, customPos = null) {
     grazeCooldown: 0,
     shieldFlash: 0,
     phase: nextRandom(state) * Math.PI * 2,
-    fireTimer: 1.5,
+    fireTimer: 1.4,
+    patternStep: 0,
     segments: null,
     drums: null,
   };
 
   if (kind === 'swooper') {
-    base.label = 'TWIN-TAIL SWOOPER';
-    base.radius = 24;
-    base.speed = 190 * speedScale;
+    base.label = 'TWIN-TAIL ONI SWOOPER';
+    base.radius = 27;
+    base.speed = 192 * speedScale;
     base.primaryColor = '#FF384C';
     base.accentColor = '#FFD2C8';
   } else if (kind === 'lantern') {
-    base.label = 'PAPER LANTERN BOMBER';
-    base.radius = 25;
+    base.label = 'CHOCHIN LANTERN BOMBER';
+    base.radius = 28;
     base.speed = 92 * speedScale;
     base.primaryColor = '#FFB020';
     base.accentColor = '#FFF3CC';
   } else if (kind === 'ironprow') {
     base.label = 'IRON-PROW ROKKAKU';
-    base.radius = 29;
+    base.radius = 32;
     base.speed = 128 * speedScale;
     base.primaryColor = '#E67A1E';
     base.accentColor = '#FFD84D';
   } else if (kind === 'dragon') {
-    base.label = 'DRAGON-TRAIN CENTIPEDE';
-    base.radius = 23;
-    base.speed = 162 * speedScale;
+    base.label = 'MUKADE DRAGON-TRAIN';
+    base.radius = 26;
+    base.speed = 165 * speedScale;
     base.primaryColor = '#FF4422';
     base.accentColor = '#FFD84D';
     base.segments = [];
-    for (let i = 1; i <= 4; i++) {
+    for (let i = 1; i <= 5; i++) {
       base.segments.push({
-        x: pos.x - Math.cos(angle) * i * 32,
-        y: pos.y - Math.sin(angle) * i * 32,
+        x: pos.x - Math.cos(angle) * i * 34,
+        y: pos.y - Math.sin(angle) * i * 34,
       });
     }
   } else if (kind === 'raijin') {
     base.label = 'RAIJIN GREAT-KITE';
-    base.x = customPos ? customPos.x : 640;
-    base.y = customPos ? customPos.y : 190;
-    base.radius = 52;
-    base.speed = 74;
-    base.primaryColor = '#FF3B1F';
+    base.x = customPos ? customPos.x : 940;
+    base.y = customPos ? customPos.y : 250;
+    base.radius = 84;
+    base.speed = 70;
+    base.primaryColor = '#E82924';
     base.accentColor = '#FFD84D';
     base.drums = [
-      { ox: -54, oy: -12, alive: true },
-      { ox: 0, oy: -46, alive: true },
-      { ox: 54, oy: -12, alive: true },
+      { ox: -98, oy: -28, alive: true },
+      { ox: 0, oy: -86, alive: true },
+      { ox: 98, oy: -28, alive: true },
     ];
   }
 
@@ -220,14 +214,12 @@ function updateEnemyMovement(state, e, dt) {
     e.vy = Math.sin(e.angle) * e.speed;
   } else if (e.kind === 'swooper') {
     const curve = Math.sin(e.age * 3.8 + e.phase) * 0.85;
-    const target = toPlayer + curve;
-    const turn = wrapAngle(target - e.angle);
+    const turn = wrapAngle(toPlayer + curve - e.angle);
     e.angle += Math.max(-2.9 * dt, Math.min(2.9 * dt, turn));
     e.vx = Math.cos(e.angle) * e.speed;
     e.vy = Math.sin(e.angle) * e.speed;
   } else if (e.kind === 'lantern') {
-    const drift = Math.sin(e.age * 2.2 + e.phase) * 0.35;
-    e.angle = toPlayer + drift;
+    e.angle = toPlayer + Math.sin(e.age * 2.2 + e.phase) * 0.35;
     e.vx = Math.cos(e.angle) * e.speed;
     e.vy = Math.sin(e.angle) * e.speed;
   } else if (e.kind === 'ironprow') {
@@ -242,34 +234,19 @@ function updateEnemyMovement(state, e, dt) {
     e.vx = Math.cos(e.angle) * e.speed;
     e.vy = Math.sin(e.angle) * e.speed;
   } else if (e.kind === 'raijin') {
-    const targetX = 640 + Math.sin(e.age * 0.9) * 320;
-    const targetY = 220 + Math.cos(e.age * 1.3) * 58;
-    e.vx = (targetX - e.x) * 1.8;
-    e.vy = (targetY - e.y) * 1.8;
+    const targetX = 880 + Math.sin(e.age * 0.85) * 210;
+    const targetY = 265 + Math.cos(e.age * 1.2) * 65;
+    e.vx = (targetX - e.x) * 1.6;
+    e.vy = (targetY - e.y) * 1.6;
     e.angle = toPlayer;
     e.fireTimer -= dt;
     if (e.fireTimer <= 0) {
-      e.fireTimer = 1.65;
-      const fan = 6;
-      for (let i = 0; i < fan; i++) {
-        const a = toPlayer + (i - (fan - 1) / 2) * 0.34;
-        state.projectiles.push({
-          id: state.nextEntityId++,
-          kind: 'ember',
-          x: e.x + Math.cos(a) * 44,
-          y: e.y + Math.sin(a) * 44,
-          vx: Math.cos(a) * 235,
-          vy: Math.sin(a) * 235,
-          radius: 10,
-          age: 0,
-          alive: true,
-        });
-      }
+      fireRaijinBossPattern(state, e, toPlayer);
     }
   }
 
-  e.x = Math.max(36, Math.min(state.width - 36, e.x + e.vx * dt));
-  e.y = Math.max(96, Math.min(state.height - 36, e.y + e.vy * dt));
+  e.x = Math.max(42, Math.min(state.width - 42, e.x + e.vx * dt));
+  e.y = Math.max(106, Math.min(state.height - 46, e.y + e.vy * dt));
 
   if (e.kind === 'dragon' && e.segments) {
     let leadX = e.x;
@@ -278,10 +255,9 @@ function updateEnemyMovement(state, e, dt) {
       const dx = leadX - seg.x;
       const dy = leadY - seg.y;
       const d = Math.hypot(dx, dy) || 1;
-      const spacing = 30;
-      if (d > spacing) {
-        seg.x = leadX - (dx / d) * spacing;
-        seg.y = leadY - (dy / d) * spacing;
+      if (d > 33) {
+        seg.x = leadX - (dx / d) * 33;
+        seg.y = leadY - (dy / d) * 33;
       }
       leadX = seg.x;
       leadY = seg.y;
@@ -292,10 +268,11 @@ function updateEnemyMovement(state, e, dt) {
 function handlePlayerHit(state, killer, causeLabel, hitPos, audio) {
   const p = state.player;
   state.lives = Math.max(0, state.lives - 1);
+  state.overdriveTimer = 0;
   state.heat = Math.max(0, state.heat * 0.45);
   state.multiplier = state.heat >= 48 ? 4 : state.heat >= 20 ? 2 : 1;
-  spawnShockwave(state, hitPos.x, hitPos.y, 130, '#FF4422', 6);
-  spawnShards(state, hitPos.x, hitPos.y, 20, '#FFF9EC', '#FF4422', 320);
+  spawnShockwave(state, hitPos.x, hitPos.y, 145, '#FF4422', 6.5);
+  spawnShards(state, hitPos.x, hitPos.y, 22, '#FFF9EC', '#FF4422', 330);
 
   if (state.lives <= 0) {
     p.alive = false;
@@ -307,7 +284,7 @@ function handlePlayerHit(state, killer, causeLabel, hitPos, audio) {
       label: causeLabel,
       x: killer.x,
       y: killer.y,
-      radius: killer.radius ?? 24,
+      radius: killer.radius ?? 26,
     };
     state.deathPos = { x: hitPos.x, y: hitPos.y };
     triggerHitstop(state, 0.14);
@@ -319,16 +296,16 @@ function handlePlayerHit(state, killer, causeLabel, hitPos, audio) {
   p.invuln = 1.6;
   triggerHitstop(state, 0.085);
   triggerShake(state, 8, 0.22);
-  spawnPopup(state, p.x, p.y - 28, `-1 LIFE · ${causeLabel}`, '#FF5A36', 20);
+  spawnPopup(state, p.x, p.y - 32, `-1 LIFE · ${causeLabel}`, '#FF5A36', 22);
   if (audio) audio.playPlayerHit(false, state.muted);
 }
 
 function pickEdgeSpawn(state) {
   const side = Math.floor(nextRandom(state) * 4);
-  if (side === 0) return { x: 60 + nextRandom(state) * (state.width - 120), y: 102 };
-  if (side === 1) return { x: state.width - 42, y: 120 + nextRandom(state) * (state.height - 180) };
-  if (side === 2) return { x: 60 + nextRandom(state) * (state.width - 120), y: state.height - 42 };
-  return { x: 42, y: 120 + nextRandom(state) * (state.height - 180) };
+  if (side === 0) return { x: 70 + nextRandom(state) * (state.width - 140), y: 112 };
+  if (side === 1) return { x: state.width - 46, y: 125 + nextRandom(state) * (state.height - 190) };
+  if (side === 2) return { x: 70 + nextRandom(state) * (state.width - 140), y: state.height - 48 };
+  return { x: 46, y: 125 + nextRandom(state) * (state.height - 190) };
 }
 
 function wrapAngle(a) {

@@ -19,7 +19,11 @@ export function createGameState(bestScore = 0, seed = 1) {
     maxLives: 3,
     heat: 0,
     multiplier: 1,
+    overdriveTimer: 0,
+    overdriveKills: 0,
+    snareCount: 0,
     bestChain: 1,
+    rankGrade: 'C',
     totalKills: 0,
     grazeCount: 0,
     hitstop: 0,
@@ -27,16 +31,14 @@ export function createGameState(bestScore = 0, seed = 1) {
     shakeMag: 0,
     shakeX: 0,
     shakeY: 0,
-    flashAlpha: 0,
     player: {
       x: 640,
       y: 440,
       vx: 0,
       vy: 0,
       angle: -Math.PI / 2,
-      bank: 0,
-      radius: 10,
-      grazeRadius: 68,
+      radius: 9,
+      grazeRadius: 72,
       invuln: 0,
       alive: true,
       snapCooldown: 0,
@@ -45,14 +47,20 @@ export function createGameState(bestScore = 0, seed = 1) {
       snapSweepPoly: null,
       trail: [],
       grazeFlash: 0,
+      inSlipstream: false,
+      armedLoop: null,
     },
     enemies: [],
     projectiles: [],
+    spools: [],
+    slipstreams: [],
+    thunderLanes: [],
+    snareSeals: [],
     particles: [],
     shockwaves: [],
     popups: [],
     slashArcs: [],
-    spawnTimer: 0.4,
+    spawnTimer: 0.35,
     spawnQueue: [],
     nearestThreatId: null,
     nearestThreatDist: Infinity,
@@ -81,7 +89,11 @@ export function resetRun(state, startMode = 'playing') {
   state.lives = 3;
   state.heat = 0;
   state.multiplier = 1;
+  state.overdriveTimer = 0;
+  state.overdriveKills = 0;
+  state.snareCount = 0;
   state.bestChain = 1;
+  state.rankGrade = 'C';
   state.totalKills = 0;
   state.grazeCount = 0;
   state.hitstop = 0;
@@ -89,9 +101,12 @@ export function resetRun(state, startMode = 'playing') {
   state.shakeMag = 0;
   state.shakeX = 0;
   state.shakeY = 0;
-  state.flashAlpha = 0;
   state.enemies = [];
   state.projectiles = [];
+  state.spools = [];
+  state.slipstreams = [];
+  state.thunderLanes = [];
+  state.snareSeals = [];
   state.particles = [];
   state.shockwaves = [];
   state.popups = [];
@@ -111,7 +126,6 @@ export function resetRun(state, startMode = 'playing') {
   p.vx = 0;
   p.vy = 0;
   p.angle = -Math.PI / 2;
-  p.bank = 0;
   p.invuln = 0.9;
   p.alive = true;
   p.snapCooldown = 0;
@@ -119,6 +133,8 @@ export function resetRun(state, startMode = 'playing') {
   p.snapChord = null;
   p.snapSweepPoly = null;
   p.grazeFlash = 0;
+  p.inSlipstream = false;
+  p.armedLoop = null;
   seedInitialTrail(p);
 }
 
@@ -131,12 +147,15 @@ export function nextRandom(state) {
   return (state.rngState >>> 0) / 4294967296;
 }
 
-export function getHeatTier(multiplier) {
+export function getHeatTier(multiplier, overdrive = false) {
+  if (overdrive || multiplier >= 16) {
+    return { mult: 16, name: 'OVERDRIVE', core: '#FFFDF4', edge: '#FF2A4B', glow: '#FFD84D' };
+  }
   if (multiplier >= 8) {
-    return { mult: 8, name: 'SCARLET', core: '#FFF3EC', edge: '#FF3B24', glow: '#FF7048' };
+    return { mult: 8, name: 'SCARLET', core: '#FFF5EC', edge: '#FF3B24', glow: '#FF7C48' };
   }
   if (multiplier >= 4) {
-    return { mult: 4, name: 'AMBER', core: '#FFF7DF', edge: '#FFA622', glow: '#FFD466' };
+    return { mult: 4, name: 'AMBER', core: '#FFF8E2', edge: '#FFA622', glow: '#FFD866' };
   }
   if (multiplier >= 2) {
     return { mult: 2, name: 'GOLD', core: '#FFFBEB', edge: '#F5C542', glow: '#FFE68A' };
@@ -150,7 +169,7 @@ function seedInitialTrail(player) {
     player.trail.push({
       x: player.x,
       y: player.y + i * 7,
-      age: i * 0.035,
+      age: i * 0.032,
     });
   }
 }

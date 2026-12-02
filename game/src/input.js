@@ -7,22 +7,25 @@ export function createInputController(canvas) {
     mouseX: 640,
     mouseY: 460,
     mouseActive: false,
-    snapPressed: false,
+    snapBuffer: 0,
     restartPressed: false,
     startPressed: false,
     mutePressed: false,
-    consumeFrameActions() {
+    consumeFrameActions(dt = 1 / 60) {
+      if (input.snapBuffer > 0) input.snapBuffer = Math.max(0, input.snapBuffer - dt);
       const actions = {
-        snap: input.snapPressed,
+        snap: input.snapBuffer > 0,
         restart: input.restartPressed,
         start: input.startPressed,
         mute: input.mutePressed,
       };
-      input.snapPressed = false;
       input.restartPressed = false;
       input.startPressed = false;
       input.mutePressed = false;
       return actions;
+    },
+    clearSnapBuffer() {
+      input.snapBuffer = 0;
     },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);
@@ -56,7 +59,7 @@ export function createInputController(canvas) {
     const scaleY = canvas.height / Math.max(1, rect.height);
     return {
       x: Math.max(24, Math.min(canvas.width - 24, (event.clientX - rect.left) * scaleX)),
-      y: Math.max(72, Math.min(canvas.height - 24, (event.clientY - rect.top) * scaleY)),
+      y: Math.max(78, Math.min(canvas.height - 24, (event.clientY - rect.top) * scaleY)),
     };
   }
 
@@ -70,7 +73,7 @@ export function createInputController(canvas) {
     recomputeKeyboardVector();
     if (!fresh) return;
     if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyJ') {
-      input.snapPressed = true;
+      input.snapBuffer = 0.11;
       input.startPressed = true;
     } else if (code === 'Enter') {
       input.startPressed = true;
@@ -101,7 +104,7 @@ export function createInputController(canvas) {
     input.mouseY = pt.y;
     input.mouseActive = true;
     input.mode = 'mouse';
-    input.snapPressed = true;
+    input.snapBuffer = 0.11;
     input.startPressed = true;
   }
 

@@ -3,7 +3,8 @@ import { createInputController } from './input.js';
 import { createArcadeAudio } from './audio.js';
 import { updateSilkRibbon, executeSnapWhip } from './ribbon.js';
 import { spawnWave, spawnEnemyEntity, stepWaveAndEnemies } from './waves.js';
-import { addThreadHeat, decayThreadHeat, loadBestScore } from './scoring.js';
+import { spawnSlipstream } from './patterns.js';
+import { addThreadHeat, decayThreadHeat, loadBestScore, spawnGoldSpools, updateGoldSpools, updateRankGrade } from './scoring.js';
 import { renderArcadeFrame } from './renderer.js';
 
 export function bootArcadeGame(canvas) {
@@ -38,26 +39,27 @@ export function bootArcadeGame(canvas) {
     lastTime = now;
     accumulator += rawDt;
 
-    const actions = input.consumeFrameActions();
-    if (actions.mute) {
-      state.muted = !state.muted;
-    }
+    const actions = input.consumeFrameActions(rawDt);
+    if (actions.mute) state.muted = !state.muted;
+
     let startedThisFrame = false;
     if (actions.restart) {
       startFreshRun(state);
+      input.clearSnapBuffer();
       startedThisFrame = true;
-    } else if (state.mode === 'title' && actions.start) {
+    } else if ((state.mode === 'title' || state.mode === 'gameover') && actions.start) {
       startFreshRun(state);
-      startedThisFrame = true;
-    } else if (state.mode === 'gameover' && actions.start) {
-      startFreshRun(state);
+      input.clearSnapBuffer();
       startedThisFrame = true;
     }
 
     let snapPending = !startedThisFrame && actions.snap && state.mode === 'playing';
     while (accumulator >= fixedDt) {
-      stepSimulation(state, fixedDt, input, snapPending, audio);
-      snapPending = false;
+      const snapped = stepSimulation(state, fixedDt, input, snapPending, audio);
+      if (snapped) {
+        input.clearSnapBuffer();
+        snapPending = false;
+      }
       accumulator -= fixedDt;
     }
 
@@ -93,26 +95,28 @@ export function stepSimulation(state, dt, input, snapTriggered, audio) {
   if (state.mode === 'title') {
     stepTitleAttract(state, dt);
     stepVisualEffects(state, dt);
-    return;
+    return false;
   }
 
   if (state.mode === 'gameover') {
     stepVisualEffects(state, dt * 0.35);
-    return;
+    return false;
   }
 
   if (state.hitstop > 0) {
     state.hitstop = Math.max(0, state.hitstop - dt);
     stepVisualEffects(state, dt * 0.25);
-    return;
+    return false;
   }
 
   state.runTime += dt;
   stepPlayerMovement(state, dt, input);
-  updateSilkRibbon(state, dt, snapTriggered, audio);
+  const snapped = updateSilkRibbon(state, dt, snapTriggered, audio);
+  updateGoldSpools(state, dt, audio);
   decayThreadHeat(state, dt);
   stepWaveAndEnemies(state, dt, audio);
   stepVisualEffects(state, dt);
+  return snapped;
 }
 
 function stepPlayerMovement(state, dt, input) {
@@ -120,7 +124,7 @@ function stepPlayerMovement(state, dt, input) {
   if (!p.alive) return;
   if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
 
-  const speed = 440;
+  const speed = p.inSlipstream ? 610 : 445;
   if (input.mode === 'mouse' && input.mouseActive) {
     const dx = input.mouseX - p.x;
     const dy = input.mouseY - p.y;
@@ -146,8 +150,8 @@ function stepPlayerMovement(state, dt, input) {
     }
   }
 
-  p.x = Math.max(36, Math.min(state.width - 36, p.x));
-  p.y = Math.max(96, Math.min(state.height - 36, p.y));
+  p.x = Math.max(38, Math.min(state.width - 38, p.x));
+  p.y = Math.max(102, Math.min(state.height - 46, p.y));
 }
 
 function stepVisualEffects(state, dt) {
@@ -164,7 +168,7 @@ function stepVisualEffects(state, dt) {
   for (const sw of state.shockwaves) {
     sw.age += dt;
     const t = Math.min(1, sw.age / sw.life);
-    sw.radius = 12 + (sw.maxRadius - 12) * (1 - Math.pow(1 - t, 3));
+    sw.radius = 14 + (sw.maxRadius - 14) * (1 - Math.pow(1 - t, 3));
   }
   state.shockwaves = state.shockwaves.filter((sw) => sw.age < sw.life);
 
@@ -175,28 +179,36 @@ function stepVisualEffects(state, dt) {
   }
   state.popups = state.popups.filter((pop) => pop.age < pop.life);
 
-  for (const arc of state.slashArcs) {
-    arc.age += dt;
-  }
+  for (const arc of state.slashArcs) arc.age += dt;
   state.slashArcs = state.slashArcs.filter((arc) => arc.age < arc.life);
+
+  for (const seal of state.snareSeals) seal.age += dt;
+  state.snareSeals = state.snareSeals.filter((seal) => seal.age < seal.life);
 }
 
 function seedTitleDemoScene(state) {
   state.mode = 'title';
-  state.player.x = 640;
+  state.wave = 3;
+  state.score = 148450;
+  state.bestScore = 148450;
+  state.rankGrade = 'SSS';
+  state.player.x = 240;
   state.player.y = 480;
+  state.player.angle = -0.35;
+  state.player.trail = buildArcTrail(240, 480, 90, 610, 140, 500, 18);
   state.enemies = [];
-  spawnEnemyEntity(state, 'darter', { x: 260, y: 240 });
-  spawnEnemyEntity(state, 'swooper', { x: 990, y: 270 });
-  spawnEnemyEntity(state, 'lantern', { x: 340, y: 610 });
-  spawnEnemyEntity(state, 'ironprow', { x: 940, y: 580 });
+  spawnSlipstream(state, 0);
+  spawnEnemyEntity(state, 'darter', { x: 185, y: 215 });
+  spawnEnemyEntity(state, 'swooper', { x: 1090, y: 245 });
+  spawnEnemyEntity(state, 'lantern', { x: 1105, y: 540 });
+  spawnEnemyEntity(state, 'ironprow', { x: 190, y: 635 });
 }
 
 function stepTitleAttract(state, dt) {
   const p = state.player;
-  const a = state.time * 0.95;
-  const nx = 640 + Math.cos(a) * 260;
-  const ny = 450 + Math.sin(a * 2) * 120;
+  const a = state.time * 0.9;
+  const nx = 640 + Math.cos(a) * 320;
+  const ny = 470 + Math.sin(a * 2) * 145;
   p.angle = Math.atan2(ny - p.y, nx - p.x);
   p.x = nx;
   p.y = ny;
@@ -211,104 +223,134 @@ function stageDeterministicShot(state, shot) {
   resetRun(state, 'playing');
   state.waveBannerTimer = 0;
 
-  if (shot === 'action') {
-    state.wave = 4;
-    state.waveProgress = 0.62;
-    state.score = 17600;
-    state.bestScore = 17600;
-    state.lives = 3;
-    addThreadHeat(state, 12);
-
-    const p = state.player;
-    p.x = 770;
-    p.y = 335;
-    p.angle = -0.38;
-    p.invuln = 0;
-    p.grazeFlash = 0.24;
-    p.trail = buildArcTrail(770, 335, 310, 565, 520, 625, 22);
-
-    spawnEnemyEntity(state, 'darter', { x: 560, y: 448 });
-    spawnEnemyEntity(state, 'darter', { x: 445, y: 505 });
-    spawnEnemyEntity(state, 'lantern', { x: 645, y: 398 });
-    spawnEnemyEntity(state, 'lantern', { x: 1030, y: 380 });
-    spawnEnemyEntity(state, 'darter', { x: 880, y: 245 });
-    spawnEnemyEntity(state, 'swooper', { x: 965, y: 555 });
-    spawnEnemyEntity(state, 'ironprow', { x: 240, y: 270 });
-    spawnEnemyEntity(state, 'darter', { x: 280, y: 650 });
-
-    executeSnapWhip(state, null);
-    p.trail = buildArcTrail(770, 335, 625, 235, 705, 245, 12);
-    stepVisualEffects(state, 0.04);
-    state.nearestThreatId = state.enemies.find((e) => e.x > 800 && e.y < 300)?.id ?? state.enemies[0]?.id ?? null;
-    state.nearestThreatDist = 128;
+  if (shot === 'attract') {
+    seedTitleDemoScene(state);
     return;
   }
 
-  if (shot === 'escalation') {
-    state.wave = 5;
-    state.waveProgress = 0.72;
-    state.score = 79620;
-    state.bestScore = 79620;
-    state.lives = 2;
-    addThreadHeat(state, 92);
+  if (shot === 'action') {
+    state.wave = 4;
+    state.waveProgress = 0.64;
+    state.score = 18400;
+    state.bestScore = 36800;
+    state.lives = 3;
+    state.rankGrade = 'S';
+    addThreadHeat(state, 22);
+
+    state.slipstreams.push({
+      x0: 90, y0: 545, cx: 560, cy: 365, x2: 1180, y2: 435, width: 62, dir: 1, age: 1, life: 13,
+    });
 
     const p = state.player;
-    p.x = 390;
-    p.y = 245;
-    p.angle = -1.35;
+    p.x = 760;
+    p.y = 335;
+    p.angle = -0.35;
+    p.invuln = 0;
+    p.inSlipstream = true;
+    p.grazeFlash = 0.28;
+    p.trail = buildLoopTrail(760, 335, 575, 425, 195, 130, 28);
+
+    spawnEnemyEntity(state, 'darter', { x: 540, y: 440 });
+    spawnEnemyEntity(state, 'darter', { x: 470, y: 475 });
+    spawnEnemyEntity(state, 'lantern', { x: 615, y: 410 });
+    spawnEnemyEntity(state, 'lantern', { x: 1055, y: 385 });
+    spawnEnemyEntity(state, 'darter', { x: 885, y: 240 });
+    spawnEnemyEntity(state, 'swooper', { x: 965, y: 550 });
+    spawnEnemyEntity(state, 'ironprow', { x: 225, y: 268 });
+    spawnEnemyEntity(state, 'darter', { x: 265, y: 635 });
+
+    executeSnapWhip(state, null);
+    spawnGoldSpools(state, 665, 390, 4);
+    p.trail = buildArcTrail(760, 335, 620, 232, 705, 240, 14);
+    stepVisualEffects(state, 0.042);
+    state.nearestThreatId = state.enemies.find((e) => e.x > 820 && e.y < 300)?.id ?? state.enemies[0]?.id ?? null;
+    state.nearestThreatDist = 132;
+    return;
+  }
+
+  if (shot === 'boss') {
+    state.wave = 5;
+    state.waveProgress = 0.72;
+    state.score = 94020;
+    state.bestScore = 94020;
+    state.lives = 2;
+    state.heat = 100;
+    state.overdriveTimer = 4.6;
+    state.multiplier = 16;
+    state.rankGrade = 'SS';
+    state.snareCount = 4;
+
+    const p = state.player;
+    p.x = 340;
+    p.y = 265;
+    p.angle = -1.25;
     p.invuln = 0;
     p.grazeFlash = 0.28;
-    p.trail = buildArcTrail(390, 245, 535, 650, 250, 465, 24);
+    p.trail = buildArcTrail(340, 265, 470, 650, 195, 470, 24);
 
-    spawnEnemyEntity(state, 'lantern', { x: 465, y: 440 });
-    spawnEnemyEntity(state, 'darter', { x: 425, y: 345 });
-    spawnEnemyEntity(state, 'swooper', { x: 505, y: 540 });
+    spawnEnemyEntity(state, 'lantern', { x: 405, y: 455 });
+    spawnEnemyEntity(state, 'darter', { x: 375, y: 360 });
+    spawnEnemyEntity(state, 'swooper', { x: 445, y: 555 });
 
-    const boss = spawnEnemyEntity(state, 'raijin', { x: 965, y: 235 });
+    const boss = spawnEnemyEntity(state, 'raijin', { x: 945, y: 295 });
     boss.drums[0].alive = false;
-    const bossAngle = Math.atan2(p.y - boss.y, p.x - boss.x);
-    for (let i = 0; i < 6; i++) {
-      const a = bossAngle + (i - 2.5) * 0.28;
+
+    const spokes = 12;
+    for (let i = 0; i < spokes; i++) {
+      const a = 0.22 + (Math.PI * 2 * i) / spokes;
       state.projectiles.push({
         id: state.nextEntityId++,
-        kind: 'ember',
-        x: boss.x + Math.cos(a) * (115 + (i % 2) * 35),
-        y: boss.y + Math.sin(a) * (115 + (i % 2) * 35),
-        vx: Math.cos(a) * 235,
-        vy: Math.sin(a) * 235,
-        radius: 10,
+        kind: 'raikyu',
+        x: boss.x + Math.cos(a) * (155 + (i % 2) * 52),
+        y: boss.y + Math.sin(a) * (155 + (i % 2) * 52),
+        vx: Math.cos(a) * 245,
+        vy: Math.sin(a) * 245,
+        radius: 10.5,
         age: 0.4,
         alive: true,
       });
     }
 
-    const dragon = spawnEnemyEntity(state, 'dragon', { x: 755, y: 560 });
-    dragon.angle = -2.8;
+    state.thunderLanes.push({
+      x1: boss.x,
+      y1: boss.y,
+      angle: Math.atan2(p.y + 115 - boss.y, p.x - boss.x),
+      width: 34,
+      telegraph: 0.72,
+      active: 0.26,
+      age: 0.56,
+    });
+
+    const dragon = spawnEnemyEntity(state, 'dragon', { x: 675, y: 575 });
+    dragon.angle = -2.85;
     dragon.segments = [
-      { x: 792, y: 584 },
-      { x: 834, y: 598 },
-      { x: 878, y: 592 },
-      { x: 920, y: 572 },
+      { x: 716, y: 598 },
+      { x: 760, y: 612 },
+      { x: 806, y: 606 },
+      { x: 850, y: 586 },
+      { x: 892, y: 562 },
     ];
-    spawnEnemyEntity(state, 'ironprow', { x: 195, y: 525 });
-    spawnEnemyEntity(state, 'lantern', { x: 1085, y: 490 });
-    spawnEnemyEntity(state, 'swooper', { x: 255, y: 215 });
-    spawnEnemyEntity(state, 'darter', { x: 670, y: 205 });
+    spawnEnemyEntity(state, 'ironprow', { x: 165, y: 525 });
+    spawnEnemyEntity(state, 'lantern', { x: 1125, y: 545 });
+    spawnEnemyEntity(state, 'swooper', { x: 205, y: 220 });
 
     executeSnapWhip(state, null);
-    p.trail = buildArcTrail(390, 245, 285, 330, 315, 240, 12);
-    stepVisualEffects(state, 0.042);
+    p.trail = buildArcTrail(340, 265, 225, 345, 265, 250, 14);
+    stepVisualEffects(state, 0.044);
     state.nearestThreatId = state.enemies.find((e) => e.kind === 'swooper')?.id ?? state.enemies[0]?.id ?? null;
     state.nearestThreatDist = 138;
+    updateRankGrade(state);
     return;
   }
 
   if (shot === 'gameover') {
     state.wave = 8;
     state.waveProgress = 0.88;
-    state.score = 118450;
-    state.bestScore = 118450;
-    state.bestChain = 24;
+    state.score = 148450;
+    state.bestScore = 148450;
+    state.bestChain = 32;
+    state.snareCount = 6;
+    state.rankGrade = 'SSS';
     state.lives = 0;
     addThreadHeat(state, 36);
 
@@ -318,17 +360,17 @@ function stageDeterministicShot(state, shot) {
     p.angle = 0.4;
     p.invuln = 0;
     p.alive = false;
-    p.trail = buildArcTrail(290, 430, 120, 290, 180, 420, 16);
+    p.trail = buildArcTrail(290, 430, 118, 285, 178, 420, 16);
 
-    const killer = spawnEnemyEntity(state, 'swooper', { x: 332, y: 405 });
+    const killer = spawnEnemyEntity(state, 'swooper', { x: 344, y: 400 });
     killer.angle = Math.atan2(p.y - killer.y, p.x - killer.x);
-    spawnEnemyEntity(state, 'ironprow', { x: 210, y: 625 });
-    spawnEnemyEntity(state, 'darter', { x: 440, y: 205 });
+    spawnEnemyEntity(state, 'ironprow', { x: 205, y: 625 });
+    spawnEnemyEntity(state, 'darter', { x: 445, y: 205 });
     spawnEnemyEntity(state, 'lantern', { x: 1030, y: 210 });
-    spawnEnemyEntity(state, 'dragon', { x: 1010, y: 620 });
+    spawnEnemyEntity(state, 'dragon', { x: 1015, y: 620 });
 
     state.mode = 'gameover';
-    state.deathCause = 'SEVERED BY TWIN-TAIL SWOOPER';
+    state.deathCause = 'SEVERED BY TWIN-TAIL ONI SWOOPER';
     state.deathKiller = {
       id: killer.id,
       kind: killer.kind,
@@ -337,7 +379,7 @@ function stageDeterministicShot(state, shot) {
       y: killer.y,
       radius: killer.radius,
     };
-    state.deathPos = { x: 311, y: 418 };
+    state.deathPos = { x: 312, y: 416 };
   }
 }
 
@@ -352,6 +394,22 @@ function buildArcTrail(x0, y0, x2, y2, cx, cy, steps) {
       age: t * 0.75,
     });
   }
+  return pts;
+}
+
+function buildLoopTrail(px, py, cx, cy, rx, ry, steps) {
+  const pts = [{ x: px, y: py, age: 0 }];
+  const startAng = Math.atan2((py - cy) / ry, (px - cx) / rx);
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const a = startAng + t * Math.PI * 2.0;
+    pts.push({
+      x: cx + Math.cos(a) * rx,
+      y: cy + Math.sin(a) * ry,
+      age: t * 0.9,
+    });
+  }
+  pts.push({ x: px - 14, y: py + 12, age: 0.95 });
   return pts;
 }
 
