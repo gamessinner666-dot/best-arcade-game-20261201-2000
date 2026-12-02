@@ -150,58 +150,93 @@ function drawWindCurrents(ctx, w, h, storm, now) {
 
 function drawDistantHorizon(ctx, w, h, storm) {
   ctx.save();
-  ctx.fillStyle = storm ? 'rgba(24, 12, 24, 0.48)' : 'rgba(10, 20, 34, 0.44)';
+  ctx.fillStyle = storm ? 'rgba(26, 12, 28, 0.52)' : 'rgba(10, 22, 38, 0.48)';
   ctx.beginPath();
   ctx.moveTo(0, h);
-  ctx.lineTo(0, h - 98);
-  ctx.quadraticCurveTo(w * 0.16, h - 148, w * 0.34, h - 96);
-  ctx.quadraticCurveTo(w * 0.52, h - 66, w * 0.72, h - 132);
-  ctx.quadraticCurveTo(w * 0.88, h - 162, w, h - 104);
+  ctx.lineTo(0, h - 112);
+  ctx.quadraticCurveTo(w * 0.14, h - 168, w * 0.32, h - 108);
+  ctx.quadraticCurveTo(w * 0.5, h - 76, w * 0.7, h - 148);
+  ctx.quadraticCurveTo(w * 0.87, h - 182, w, h - 118);
   ctx.lineTo(w, h);
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = storm ? 'rgba(13, 7, 16, 0.76)' : 'rgba(7, 13, 22, 0.72)';
+  ctx.fillStyle = storm ? 'rgba(15, 8, 19, 0.82)' : 'rgba(7, 14, 24, 0.78)';
   ctx.beginPath();
   ctx.moveTo(0, h);
-  ctx.lineTo(0, h - 56);
-  ctx.quadraticCurveTo(w * 0.18, h - 96, w * 0.36, h - 60);
-  ctx.quadraticCurveTo(w * 0.54, h - 40, w * 0.7, h - 78);
-  ctx.quadraticCurveTo(w * 0.86, h - 106, w, h - 64);
+  ctx.lineTo(0, h - 68);
+  ctx.quadraticCurveTo(w * 0.17, h - 112, w * 0.35, h - 72);
+  ctx.quadraticCurveTo(w * 0.54, h - 52, w * 0.71, h - 92);
+  ctx.quadraticCurveTo(w * 0.86, h - 120, w, h - 76);
   ctx.lineTo(w, h);
   ctx.closePath();
   ctx.fill();
 
-  const px = w * 0.84;
-  const py = h - 76;
-  ctx.fillStyle = 'rgba(6, 10, 18, 0.86)';
-  ctx.fillRect(px - 12, py - 58, 24, 62);
-  for (let tier = 0; tier < 3; tier++) {
-    const ty = py - 16 - tier * 18;
-    const tw = 34 - tier * 6;
+  const riverTop = h - 42;
+  const riverGrad = ctx.createLinearGradient(0, riverTop, 0, h);
+  riverGrad.addColorStop(0, storm ? 'rgba(42, 18, 34, 0.90)' : 'rgba(14, 29, 48, 0.90)');
+  riverGrad.addColorStop(1, storm ? 'rgba(16, 8, 18, 0.98)' : 'rgba(7, 13, 22, 0.98)');
+  ctx.fillStyle = riverGrad;
+  ctx.fillRect(0, riverTop, w, 42);
+
+  const moonX = storm ? w * 0.2 : w * 0.8;
+  ctx.strokeStyle = storm ? 'rgba(255, 196, 138, 0.26)' : 'rgba(232, 238, 220, 0.26)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 5; i++) {
+    const ry = riverTop + 7 + i * 7;
+    const rw = 64 - i * 9;
     ctx.beginPath();
-    ctx.moveTo(px - tw, ty);
-    ctx.lineTo(px, ty - 10);
-    ctx.lineTo(px + tw, ty);
+    ctx.moveTo(moonX - rw, ry);
+    ctx.lineTo(moonX + rw, ry);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = storm ? 'rgba(196, 118, 136, 0.14)' : 'rgba(130, 174, 214, 0.14)';
+  ctx.lineWidth = 1.5;
+  for (let rx = 24; rx < w; rx += 56) {
+    ctx.beginPath();
+    ctx.arc(rx, riverTop + 26, 16, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+  }
+
+  const tx = w * 0.18;
+  const ty = h - 78;
+  ctx.fillStyle = 'rgba(8, 12, 20, 0.92)';
+  ctx.fillRect(tx - 16, ty - 34, 5, 40);
+  ctx.fillRect(tx + 11, ty - 34, 5, 40);
+  ctx.fillRect(tx - 24, ty - 36, 48, 5);
+  ctx.fillRect(tx - 19, ty - 26, 38, 4);
+
+  const px = w * 0.85;
+  const py = h - 82;
+  ctx.fillStyle = 'rgba(6, 10, 18, 0.92)';
+  ctx.fillRect(px - 12, py - 62, 24, 66);
+  for (let tier = 0; tier < 3; tier++) {
+    const rty = py - 16 - tier * 19;
+    const tw = 36 - tier * 6;
+    ctx.beginPath();
+    ctx.moveTo(px - tw, rty);
+    ctx.lineTo(px, rty - 11);
+    ctx.lineTo(px + tw, rty);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = 'rgba(255, 204, 112, 0.62)';
-    ctx.fillRect(px - 3, ty - 6, 6, 4);
-    ctx.fillStyle = 'rgba(6, 10, 18, 0.86)';
+    ctx.fillStyle = 'rgba(255, 212, 120, 0.78)';
+    ctx.fillRect(px - 3, rty - 6, 6, 4);
+    ctx.fillStyle = 'rgba(6, 10, 18, 0.92)';
   }
 
   const lanterns = [
-    [130, h - 54], [164, h - 60], [202, h - 64], [244, h - 62],
-    [760, h - 52], [802, h - 58], [945, h - 62], [1120, h - 66], [1162, h - 60],
+    [118, h - 54], [156, h - 60], [198, h - 62], [244, h - 60],
+    [742, h - 54], [790, h - 58], [945, h - 62], [1110, h - 64], [1156, h - 58],
   ];
   for (const [lx, ly] of lanterns) {
-    ctx.fillStyle = 'rgba(255, 198, 96, 0.22)';
+    ctx.fillStyle = 'rgba(255, 198, 96, 0.25)';
     ctx.beginPath();
-    ctx.arc(lx, ly, 9, 0, Math.PI * 2);
+    ctx.arc(lx, ly, 10, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255, 224, 146, 0.72)';
+    ctx.fillStyle = 'rgba(255, 228, 152, 0.82)';
     ctx.beginPath();
-    ctx.arc(lx, ly, 2.4, 0, Math.PI * 2);
+    ctx.arc(lx, ly, 2.6, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -459,6 +494,13 @@ function drawNearestThreatLink(ctx, state) {
   ctx.beginPath();
   ctx.arc(target.x, target.y, (target.radius || 22) + 8, 0, Math.PI * 2);
   ctx.stroke();
+
+  if (p.grazeFlash > 0 && state.nearestThreatDist < 175) {
+    const mx = (p.x + target.x) * 0.5;
+    const my = (p.y + target.y) * 0.5 - 18;
+    ctx.globalAlpha = 1;
+    drawStrokedText(ctx, `GRAZE ×${state.multiplier}!`, mx, my, '900 18px "Trebuchet MS", "Arial Black", sans-serif', '#4EF2C8', 5, 'center');
+  }
   ctx.restore();
 }
 
@@ -539,6 +581,12 @@ function drawPlayerKite(ctx, state, now) {
   ctx.lineTo(24, -12);
   ctx.lineTo(0, -4);
   ctx.lineTo(-24, -12);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(200, 44, 34, 0.82)';
+  ctx.beginPath();
+  ctx.arc(0, 14, 9, Math.PI, 0);
   ctx.closePath();
   ctx.fill();
 
@@ -629,6 +677,15 @@ function drawDarterKite(ctx, e, now) {
   ctx.lineTo(-6, 7);
   ctx.closePath();
   ctx.fill();
+
+  ctx.strokeStyle = '#FFD84D';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(8, -9);
+  ctx.lineTo(-8, -14);
+  ctx.moveTo(8, 9);
+  ctx.lineTo(-8, 14);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -678,6 +735,12 @@ function drawSwooperKite(ctx, e, now) {
   ctx.fillStyle = '#FFE4D6';
   ctx.beginPath();
   ctx.arc(8, 0, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#FFD84D';
+  ctx.beginPath();
+  ctx.arc(-2, -13, 3.6, 0, Math.PI * 2);
+  ctx.arc(-2, 13, 3.6, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -825,6 +888,15 @@ function drawDragonTrain(ctx, e, now) {
   ctx.fill();
 
   const horn = Math.sin(now * 0.014) * 2;
+  ctx.strokeStyle = '#FFD84D';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(22, -6);
+  ctx.quadraticCurveTo(34, -18, 28, -26);
+  ctx.moveTo(22, 6);
+  ctx.quadraticCurveTo(34, 18, 28, 26);
+  ctx.stroke();
+
   ctx.fillStyle = '#FFD84D';
   ctx.beginPath();
   ctx.arc(8, -7 + horn * 0.3, 4.5, 0, Math.PI * 2);
@@ -871,25 +943,47 @@ function drawRaijinBoss(ctx, e, now) {
   ctx.lineTo(0, 44);
   ctx.stroke();
 
-  for (const d of e.drums || []) {
-    if (!d.alive) continue;
+  const liveDrums = (e.drums || []).filter((d) => d.alive);
+  if (liveDrums.length >= 2) {
+    ctx.strokeStyle = '#FFF3CC';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let i = 0; i < liveDrums.length; i++) {
+      const a = liveDrums[i];
+      const b = liveDrums[(i + 1) % liveDrums.length];
+      ctx.moveTo(a.ox, a.oy);
+      ctx.lineTo((a.ox + b.ox) * 0.5, (a.oy + b.oy) * 0.5 - 6);
+      ctx.lineTo(b.ox, b.oy);
+    }
+    ctx.stroke();
+  }
+
+  for (const d of liveDrums) {
     const pulse = 1 + Math.sin(now * 0.015) * 0.09;
     ctx.save();
     ctx.translate(d.ox, d.oy);
     ctx.scale(pulse, pulse);
     ctx.beginPath();
-    ctx.arc(0, 0, 16, 0, Math.PI * 2);
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
     ctx.strokeStyle = '#140604';
     ctx.lineWidth = 6;
     ctx.stroke();
     ctx.fillStyle = '#FFD84D';
     ctx.fill();
+    ctx.fillStyle = '#180705';
+    ctx.beginPath();
+    ctx.arc(-4, -3, 3.2, 0, Math.PI * 2);
+    ctx.arc(4, -3, 3.2, 0, Math.PI * 2);
+    ctx.arc(0, 5, 3.2, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#FF3B1F';
     ctx.beginPath();
-    ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
+
+  drawStrokedText(ctx, `RAIJIN · ${liveDrums.length}/3 DRUMS`, 0, 78, '900 15px "Trebuchet MS", sans-serif', '#FFD84D', 4, 'center');
   ctx.restore();
 }
 
@@ -897,6 +991,15 @@ function drawProjectiles(ctx, state) {
   for (const pr of state.projectiles) {
     if (!pr.alive) continue;
     ctx.save();
+    const ang = Math.atan2(pr.vy, pr.vx);
+    ctx.strokeStyle = 'rgba(255, 130, 56, 0.72)';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pr.x, pr.y);
+    ctx.lineTo(pr.x - Math.cos(ang) * 26, pr.y - Math.sin(ang) * 26);
+    ctx.stroke();
+
     ctx.translate(pr.x, pr.y);
     ctx.beginPath();
     ctx.arc(0, 0, pr.radius, 0, Math.PI * 2);
@@ -1045,7 +1148,8 @@ function drawArcadeHud(ctx, state, now) {
     ctx.fillRect(barX, barY, barW * (state.heat / 100), 5);
   }
 
-  drawStrokedText(ctx, 'WAVE', w - 32, 26, '800 15px "Trebuchet MS", sans-serif', '#A4B9CE', 4, 'right');
+  const topRightMeta = state.wave % 5 === 0 ? 'BOSS WAVE' : `HIGH ${String(state.bestScore).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+  drawStrokedText(ctx, topRightMeta, w - 32, 26, '800 15px "Trebuchet MS", sans-serif', state.wave % 5 === 0 ? '#FFD84D' : '#A4B9CE', 4, 'right');
   const waveNum = String(state.wave).padStart(2, '0');
   drawStrokedText(ctx, `WAVE ${waveNum}`, w - 32, 62, '900 38px "Trebuchet MS", "Arial Black", sans-serif', '#4EF2C8', 6, 'right');
 

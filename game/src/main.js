@@ -245,8 +245,8 @@ function stageDeterministicShot(state, shot) {
   }
 
   if (shot === 'escalation') {
-    state.wave = 7;
-    state.waveProgress = 0.78;
+    state.wave = 5;
+    state.waveProgress = 0.72;
     state.score = 79620;
     state.bestScore = 79620;
     state.lives = 2;
@@ -310,7 +310,7 @@ function stageDeterministicShot(state, shot) {
     state.bestScore = 118450;
     state.bestChain = 24;
     state.lives = 0;
-    addThreadHeat(state, 56);
+    addThreadHeat(state, 36);
 
     const p = state.player;
     p.x = 290;
