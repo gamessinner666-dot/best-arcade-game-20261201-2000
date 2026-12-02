@@ -1,5 +1,8 @@
 export function createInputController(canvas) {
   const keys = new Set();
+  let lastRawX = null;
+  let lastRawY = null;
+
   const input = {
     mode: 'keyboard',
     moveX: 0,
@@ -30,6 +33,7 @@ export function createInputController(canvas) {
     destroy() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
     },
@@ -73,7 +77,7 @@ export function createInputController(canvas) {
     recomputeKeyboardVector();
     if (!fresh) return;
     if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyJ') {
-      input.snapBuffer = 0.11;
+      input.snapBuffer = 0.14;
       input.startPressed = true;
     } else if (code === 'Enter') {
       input.startPressed = true;
@@ -89,7 +93,19 @@ export function createInputController(canvas) {
     recomputeKeyboardVector();
   }
 
+  function onBlur() {
+    keys.clear();
+    input.moveX = 0;
+    input.moveY = 0;
+    input.snapBuffer = 0;
+  }
+
   function onPointerMove(event) {
+    if (lastRawX !== null && input.mode === 'keyboard') {
+      if (Math.hypot(event.clientX - lastRawX, event.clientY - lastRawY) < 8) return;
+    }
+    lastRawX = event.clientX;
+    lastRawY = event.clientY;
     const pt = toCanvasCoords(event);
     input.mouseX = pt.x;
     input.mouseY = pt.y;
@@ -99,17 +115,20 @@ export function createInputController(canvas) {
 
   function onPointerDown(event) {
     if (event.button !== 0) return;
+    lastRawX = event.clientX;
+    lastRawY = event.clientY;
     const pt = toCanvasCoords(event);
     input.mouseX = pt.x;
     input.mouseY = pt.y;
     input.mouseActive = true;
     input.mode = 'mouse';
-    input.snapBuffer = 0.11;
+    input.snapBuffer = 0.14;
     input.startPressed = true;
   }
 
   window.addEventListener('keydown', onKeyDown, { passive: false });
   window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onBlur);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerdown', onPointerDown);
 

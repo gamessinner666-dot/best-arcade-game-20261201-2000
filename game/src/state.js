@@ -49,6 +49,7 @@ export function createGameState(bestScore = 0, seed = 1) {
       grazeFlash: 0,
       inSlipstream: false,
       armedLoop: null,
+      armedLoopGrace: 0,
     },
     enemies: [],
     projectiles: [],

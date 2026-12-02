@@ -1,12 +1,12 @@
 export function createArcadeAudio() {
   let ctx = null;
+  let lastSpoolTime = 0;
+  let spoolStep = 0;
   const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
 
   function ensureContext() {
     if (ctx) {
-      if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
-      }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       return ctx;
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -65,6 +65,26 @@ export function createArcadeAudio() {
       playNoiseBurst(0.11, 1400, 0.16);
       const base = multiplier >= 8 ? 640 : multiplier >= 4 ? 520 : 420;
       playTone(base, base * 2.1, 0.12, 'triangle', 0.14);
+    },
+    playSilkSnare(muted) {
+      if (muted) return;
+      playTone(135, 58, 0.24, 'sine', 0.2);
+      playTone(523.25, 523.25, 0.26, 'triangle', 0.11, 0.02);
+      playTone(659.25, 659.25, 0.26, 'triangle', 0.11, 0.05);
+      playTone(783.99, 783.99, 0.3, 'triangle', 0.12, 0.08);
+    },
+    playBulletCancel(muted) {
+      if (muted) return;
+      playTone(1174.66, 1567.98, 0.11, 'sine', 0.09);
+    },
+    playSpoolPickup(muted) {
+      if (muted) return;
+      const now = performance.now();
+      if (now - lastSpoolTime < 45) return;
+      spoolStep = now - lastSpoolTime > 450 ? 0 : (spoolStep + 1) % pentatonic.length;
+      lastSpoolTime = now;
+      const note = pentatonic[spoolStep];
+      playTone(note, note * 1.12, 0.08, 'sine', 0.08);
     },
     playSliceChain(kills, multiplier, muted) {
       if (muted) return;

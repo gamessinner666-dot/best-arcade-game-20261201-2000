@@ -2,10 +2,9 @@ import { createGameState, resetRun } from './state.js';
 import { createInputController } from './input.js';
 import { createArcadeAudio } from './audio.js';
 import { updateSilkRibbon, executeSnapWhip } from './ribbon.js';
-import { spawnWave, spawnEnemyEntity, stepWaveAndEnemies } from './waves.js';
-import { spawnSlipstream } from './patterns.js';
+import { spawnWave, spawnEnemyEntity, spawnSlipstream, stepWaveAndEnemies } from './waves.js';
 import { addThreadHeat, decayThreadHeat, loadBestScore, spawnGoldSpools, updateGoldSpools, updateRankGrade } from './scoring.js';
-import { renderArcadeFrame } from './renderer.js';
+import { renderArcadeFrame } from './render.js';
 
 export function bootArcadeGame(canvas) {
   const ctx = canvas.getContext('2d');
@@ -192,16 +191,16 @@ function seedTitleDemoScene(state) {
   state.score = 148450;
   state.bestScore = 148450;
   state.rankGrade = 'SSS';
-  state.player.x = 240;
-  state.player.y = 480;
+  state.player.x = 220;
+  state.player.y = 485;
   state.player.angle = -0.35;
-  state.player.trail = buildArcTrail(240, 480, 90, 610, 140, 500, 18);
+  state.player.trail = buildArcTrail(220, 485, 85, 610, 130, 505, 18);
   state.enemies = [];
-  spawnSlipstream(state, 0);
-  spawnEnemyEntity(state, 'darter', { x: 185, y: 215 });
-  spawnEnemyEntity(state, 'swooper', { x: 1090, y: 245 });
-  spawnEnemyEntity(state, 'lantern', { x: 1105, y: 540 });
-  spawnEnemyEntity(state, 'ironprow', { x: 190, y: 635 });
+  state.slipstreams = [];
+  spawnEnemyEntity(state, 'darter', { x: 175, y: 215 });
+  spawnEnemyEntity(state, 'swooper', { x: 1105, y: 245 });
+  spawnEnemyEntity(state, 'lantern', { x: 1110, y: 540 });
+  spawnEnemyEntity(state, 'pinwheel', { x: 185, y: 635 });
 }
 
 function stepTitleAttract(state, dt) {
@@ -238,30 +237,30 @@ function stageDeterministicShot(state, shot) {
     addThreadHeat(state, 22);
 
     state.slipstreams.push({
-      x0: 90, y0: 545, cx: 560, cy: 365, x2: 1180, y2: 435, width: 62, dir: 1, age: 1, life: 13,
+      x0: 85, y0: 575, cx: 610, cy: 495, x2: 1185, y2: 465, width: 56, dir: 1, age: 1, life: 13,
     });
 
     const p = state.player;
-    p.x = 760;
+    p.x = 775;
     p.y = 335;
     p.angle = -0.35;
     p.invuln = 0;
     p.inSlipstream = true;
     p.grazeFlash = 0.28;
-    p.trail = buildLoopTrail(760, 335, 575, 425, 195, 130, 28);
+    p.trail = buildLoopTrail(775, 335, 585, 425, 195, 128, 28);
 
-    spawnEnemyEntity(state, 'darter', { x: 540, y: 440 });
-    spawnEnemyEntity(state, 'darter', { x: 470, y: 475 });
-    spawnEnemyEntity(state, 'lantern', { x: 615, y: 410 });
-    spawnEnemyEntity(state, 'lantern', { x: 1055, y: 385 });
-    spawnEnemyEntity(state, 'darter', { x: 885, y: 240 });
+    spawnEnemyEntity(state, 'darter', { x: 545, y: 440 });
+    spawnEnemyEntity(state, 'darter', { x: 475, y: 475 });
+    spawnEnemyEntity(state, 'lantern', { x: 625, y: 410 });
+    spawnEnemyEntity(state, 'lantern', { x: 1060, y: 385 });
+    spawnEnemyEntity(state, 'darter', { x: 895, y: 245 });
     spawnEnemyEntity(state, 'swooper', { x: 965, y: 550 });
-    spawnEnemyEntity(state, 'ironprow', { x: 225, y: 268 });
-    spawnEnemyEntity(state, 'darter', { x: 265, y: 635 });
+    spawnEnemyEntity(state, 'ironprow', { x: 215, y: 248 });
+    spawnEnemyEntity(state, 'pinwheel', { x: 245, y: 585 });
 
     executeSnapWhip(state, null);
-    spawnGoldSpools(state, 665, 390, 4);
-    p.trail = buildArcTrail(760, 335, 620, 232, 705, 240, 14);
+    spawnGoldSpools(state, 665, 390, 5);
+    p.trail = buildArcTrail(775, 335, 635, 232, 718, 240, 14);
     stepVisualEffects(state, 0.042);
     state.nearestThreatId = state.enemies.find((e) => e.x > 820 && e.y < 300)?.id ?? state.enemies[0]?.id ?? null;
     state.nearestThreatDist = 132;
@@ -281,18 +280,18 @@ function stageDeterministicShot(state, shot) {
     state.snareCount = 4;
 
     const p = state.player;
-    p.x = 340;
-    p.y = 265;
+    p.x = 395;
+    p.y = 335;
     p.angle = -1.25;
     p.invuln = 0;
     p.grazeFlash = 0.28;
-    p.trail = buildArcTrail(340, 265, 470, 650, 195, 470, 24);
+    p.trail = buildArcTrail(395, 335, 495, 665, 250, 510, 24);
 
-    spawnEnemyEntity(state, 'lantern', { x: 405, y: 455 });
-    spawnEnemyEntity(state, 'darter', { x: 375, y: 360 });
-    spawnEnemyEntity(state, 'swooper', { x: 445, y: 555 });
+    spawnEnemyEntity(state, 'lantern', { x: 445, y: 495 });
+    spawnEnemyEntity(state, 'darter', { x: 422, y: 415 });
+    spawnEnemyEntity(state, 'swooper', { x: 472, y: 575 });
 
-    const boss = spawnEnemyEntity(state, 'raijin', { x: 945, y: 295 });
+    const boss = spawnEnemyEntity(state, 'raijin', { x: 945, y: 315 });
     boss.drums[0].alive = false;
 
     const spokes = 12;
@@ -301,10 +300,24 @@ function stageDeterministicShot(state, shot) {
       state.projectiles.push({
         id: state.nextEntityId++,
         kind: 'raikyu',
-        x: boss.x + Math.cos(a) * (155 + (i % 2) * 52),
-        y: boss.y + Math.sin(a) * (155 + (i % 2) * 52),
+        x: boss.x + Math.cos(a) * (162 + (i % 2) * 52),
+        y: boss.y + Math.sin(a) * (162 + (i % 2) * 52),
         vx: Math.cos(a) * 245,
         vy: Math.sin(a) * 245,
+        radius: 10.5,
+        age: 0.4,
+        alive: true,
+      });
+    }
+
+    for (const [bx, by] of [[432, 455], [454, 525], [478, 602]]) {
+      state.projectiles.push({
+        id: state.nextEntityId++,
+        kind: 'raikyu',
+        x: bx,
+        y: by,
+        vx: -220,
+        vy: 40,
         radius: 10.5,
         age: 0.4,
         alive: true,
@@ -314,31 +327,31 @@ function stageDeterministicShot(state, shot) {
     state.thunderLanes.push({
       x1: boss.x,
       y1: boss.y,
-      angle: Math.atan2(p.y + 115 - boss.y, p.x - boss.x),
+      angle: Math.atan2(590 - boss.y, 120 - boss.x),
       width: 34,
       telegraph: 0.72,
       active: 0.26,
       age: 0.56,
     });
 
-    const dragon = spawnEnemyEntity(state, 'dragon', { x: 675, y: 575 });
+    const dragon = spawnEnemyEntity(state, 'dragon', { x: 675, y: 595 });
     dragon.angle = -2.85;
     dragon.segments = [
-      { x: 716, y: 598 },
-      { x: 760, y: 612 },
-      { x: 806, y: 606 },
-      { x: 850, y: 586 },
-      { x: 892, y: 562 },
+      { x: 716, y: 616 },
+      { x: 760, y: 626 },
+      { x: 806, y: 618 },
+      { x: 850, y: 598 },
+      { x: 892, y: 574 },
     ];
     spawnEnemyEntity(state, 'ironprow', { x: 165, y: 525 });
     spawnEnemyEntity(state, 'lantern', { x: 1125, y: 545 });
-    spawnEnemyEntity(state, 'swooper', { x: 205, y: 220 });
+    spawnEnemyEntity(state, 'swooper', { x: 265, y: 270 });
 
     executeSnapWhip(state, null);
-    p.trail = buildArcTrail(340, 265, 225, 345, 265, 250, 14);
+    p.trail = buildArcTrail(395, 335, 285, 410, 320, 320, 14);
     stepVisualEffects(state, 0.044);
     state.nearestThreatId = state.enemies.find((e) => e.kind === 'swooper')?.id ?? state.enemies[0]?.id ?? null;
-    state.nearestThreatDist = 138;
+    state.nearestThreatDist = 142;
     updateRankGrade(state);
     return;
   }

@@ -39,7 +39,9 @@ export function awardSliceCombo(state, kills, grazeCount, impactPos, labelKind =
 
   const formatted = `+${total.toLocaleString('en-US')}${tag ? ' ' + tag : ''}`;
   const popupColor = isSnare ? '#FFE97D' : mult >= 8 ? '#FFF4CC' : '#FFD84D';
-  spawnPopup(state, impactPos.x, impactPos.y - 76, formatted, popupColor, isSnare || kills >= 3 ? 32 : 26);
+  const offsetX = isSnare ? impactPos.x - 42 : impactPos.x;
+  const offsetY = isSnare ? impactPos.y - 146 : impactPos.y - 84;
+  spawnPopup(state, offsetX, offsetY, formatted, popupColor, isSnare || kills >= 3 ? 32 : 26);
 
   if (isSnare || kills >= 2 || mult >= 4) {
     triggerHitstop(state, isSnare ? 0.068 : kills >= 3 ? 0.055 : 0.038);
@@ -50,17 +52,9 @@ export function awardSliceCombo(state, kills, grazeCount, impactPos, labelKind =
 
 export function spawnGoldSpools(state, x, y, count = 2) {
   for (let i = 0; i < count; i++) {
-    const a = (Math.PI * 2 * i) / Math.max(1, count) + (state.time * 2.1);
-    const spd = 95 + (i % 3) * 45;
-    state.spools.push({
-      x,
-      y,
-      vx: Math.cos(a) * spd,
-      vy: Math.sin(a) * spd,
-      age: 0,
-      life: 7.5,
-      value: 150,
-    });
+    const a = (Math.PI * 2 * i) / Math.max(1, count) + (state.time * 2.1) + 0.45;
+    const spd = 135 + (i % 3) * 42;
+    state.spools.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, age: 0, life: 7.5, value: 150 });
   }
 }
 
@@ -93,7 +87,7 @@ export function updateGoldSpools(state, dt, audio) {
       commitHighScore(state);
       updateRankGrade(state);
       spawnShards(state, sp.x, sp.y, 4, '#FFD84D', '#FFF9EC', 140);
-      if (audio) audio.playGrazeTick(state.muted);
+      if (audio) audio.playSpoolPickup(state.muted);
       state.spools.splice(i, 1);
     }
   }

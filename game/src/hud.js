@@ -1,14 +1,13 @@
 import { getHeatTier } from './state.js';
 
-export function drawCabinetHudAndOverlays(ctx, state, now = 0) {
+export function drawArcadeHud(ctx, state, now = 0) {
   if (state.mode === 'gameover') {
     drawGameOverSpotlight(ctx, state);
   }
   drawCabinetBezel(ctx, state.width, state.height);
   if (state.mode !== 'title') {
-    drawArcadeHud(ctx, state, now);
+    drawTopTelemetry(ctx, state, now);
   }
-
   if (state.waveBannerTimer > 0 && state.mode === 'playing') {
     drawWaveBanner(ctx, state);
   }
@@ -19,26 +18,60 @@ export function drawCabinetHudAndOverlays(ctx, state, now = 0) {
   }
 }
 
+export function drawGameOverPlaque(ctx, state, now = 0) {
+  const w = state.width;
+  const h = state.height;
+  const hit = state.deathPos ?? { x: state.player.x, y: state.player.y };
+
+  ctx.save();
+  const panelW = 620;
+  const panelH = 396;
+  let px = w * 0.5 - panelW * 0.5;
+  let py = h * 0.53 - panelH * 0.5;
+  if (hit.x > px - 60 && hit.x < px + panelW + 60 && hit.y > py - 50 && hit.y < py + panelH + 50) {
+    px = hit.x < w * 0.5 ? w - panelW - 46 : 46;
+    py = 212;
+  }
+
+  drawChamferPanel(ctx, px, py, panelW, panelH, 20);
+  drawHankoStamp(ctx, px + panelW - 48, py + 50, '終');
+
+  const cx = px + panelW * 0.5;
+  drawStrokedText(ctx, 'GAME OVER', cx, py + 72, '900 66px "Trebuchet MS", "Arial Black", sans-serif', '#FF5232', 8, 'center');
+
+  const causeText = state.deathCause || 'SEVERED IN FLIGHT';
+  ctx.fillStyle = '#731710';
+  ctx.strokeStyle = '#FF5A36';
+  ctx.lineWidth = 3;
+  ctx.fillRect(px + 28, py + 94, panelW - 56, 48);
+  ctx.strokeRect(px + 28, py + 94, panelW - 56, 48);
+  drawStrokedText(ctx, causeText, cx, py + 127, '900 25px "Trebuchet MS", sans-serif', '#FFF2EC', 4, 'center');
+
+  drawStrokedText(ctx, 'FINAL SCORE', cx, py + 174, '900 18px "Trebuchet MS", sans-serif', '#B8CAE0', 4, 'center');
+  const finalStr = String(state.score).padStart(6, '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  drawStrokedText(ctx, finalStr, cx, py + 240, '900 72px "Trebuchet MS", "Arial Black", sans-serif', '#FFE46B', 8, 'center');
+
+  const statsLine = `WAVE ${String(state.wave).padStart(2, '0')} · RANK ${state.rankGrade} · CHAIN ×${state.bestChain} · ${state.snareCount} SNARES`;
+  drawStrokedText(ctx, statsLine, cx, py + 292, '900 23px "Trebuchet MS", sans-serif', '#FFF9EC', 5, 'center');
+
+  const pulse = 0.82 + Math.sin(now * 0.01) * 0.18;
+  ctx.globalAlpha = pulse;
+  drawStrokedText(ctx, 'PRESS R / SPACE / CLICK — INSTANT RETRY', cx, py + 356, '900 26px "Trebuchet MS", "Arial Black", sans-serif', '#4EF2C8', 6, 'center');
+  ctx.restore();
+}
+
 function drawCabinetBezel(ctx, w, h) {
   ctx.save();
   ctx.strokeStyle = '#080B10';
   ctx.lineWidth = 10;
   ctx.strokeRect(5, 5, w - 10, h - 10);
-
-  ctx.strokeStyle = 'rgba(218, 174, 82, 0.42)';
+  ctx.strokeStyle = 'rgba(218, 174, 82, 0.44)';
   ctx.lineWidth = 2;
   ctx.strokeRect(11, 11, w - 22, h - 22);
-
   ctx.strokeStyle = '#F5C542';
   ctx.lineWidth = 3.5;
   const c = 30;
-  const corners = [
-    [14, 14, 1, 1],
-    [w - 14, 14, -1, 1],
-    [14, h - 14, 1, -1],
-    [w - 14, h - 14, -1, -1],
-  ];
-  for (const [cx, cy, dx, dy] of corners) {
+  for (const [cx, cy, dx, dy] of [[14, 14, 1, 1], [w - 14, 14, -1, 1], [14, h - 14, 1, -1], [w - 14, h - 14, -1, -1]]) {
     ctx.beginPath();
     ctx.moveTo(cx + dx * c, cy);
     ctx.lineTo(cx, cy);
@@ -48,19 +81,17 @@ function drawCabinetBezel(ctx, w, h) {
   ctx.restore();
 }
 
-function drawArcadeHud(ctx, state, now) {
+function drawTopTelemetry(ctx, state, now) {
   const w = state.width;
-  const scrim = ctx.createLinearGradient(0, 0, 0, 118);
+  const scrim = ctx.createLinearGradient(0, 0, 0, 122);
   scrim.addColorStop(0, 'rgba(6, 9, 16, 0.90)');
-  scrim.addColorStop(0.65, 'rgba(6, 9, 16, 0.38)');
+  scrim.addColorStop(0.65, 'rgba(6, 9, 16, 0.36)');
   scrim.addColorStop(1, 'rgba(6, 9, 16, 0)');
   ctx.fillStyle = scrim;
-  ctx.fillRect(0, 0, w, 118);
+  ctx.fillRect(0, 0, w, 122);
 
   drawStrokedText(ctx, 'LIVES', 34, 28, '900 16px "Trebuchet MS", sans-serif', '#B8CAE0', 4, 'left');
-  for (let i = 0; i < state.maxLives; i++) {
-    drawLifeKiteIcon(ctx, 48 + i * 42, 60, i < state.lives);
-  }
+  for (let i = 0; i < state.maxLives; i++) drawLifeKiteIcon(ctx, 48 + i * 42, 60, i < state.lives);
 
   drawStrokedText(ctx, 'SCORE', w * 0.5, 25, '900 15px "Trebuchet MS", sans-serif', '#B8CAE0', 4, 'center');
   const scoreStr = String(state.score).padStart(6, '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -92,22 +123,21 @@ function drawArcadeHud(ctx, state, now) {
   const boss = state.enemies.find((e) => e.alive && e.kind === 'raijin');
   if (boss && state.mode === 'playing') {
     const liveDrums = (boss.drums || []).filter((d) => d.alive).length;
-    const bw = 320;
+    const bw = 350;
     const bx = w * 0.5 - bw * 0.5;
-    const by = 132;
-    drawStrokedText(ctx, `RAIJIN GREAT-KITE · ${liveDrums}/3 DRUMS`, w * 0.5, by - 4, '900 18px "Trebuchet MS", "Arial Black", sans-serif', '#FFD84D', 5, 'center');
+    const by = 144;
+    drawStrokedText(ctx, `RAIJIN GREAT-KITE · ${liveDrums}/3 DRUMS`, w * 0.5, by - 4, '900 21px "Trebuchet MS", "Arial Black", sans-serif', '#FFD84D', 5, 'center');
     ctx.fillStyle = '#090D12';
-    ctx.fillRect(bx - 3, by + 2, bw + 6, 15);
+    ctx.fillRect(bx - 3, by + 2, bw + 6, 17);
     ctx.fillStyle = '#2B1018';
-    ctx.fillRect(bx, by + 5, bw, 9);
+    ctx.fillRect(bx, by + 5, bw, 11);
     ctx.fillStyle = '#FF3B24';
-    ctx.fillRect(bx, by + 5, bw * (liveDrums / 3), 9);
+    ctx.fillRect(bx, by + 5, bw * (liveDrums / 3), 11);
   }
 
   const topRightMeta = state.wave % 5 === 0 ? 'BOSS WAVE' : `HIGH ${String(state.bestScore).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
   drawStrokedText(ctx, topRightMeta, w - 34, 28, '900 16px "Trebuchet MS", sans-serif', state.wave % 5 === 0 ? '#FFD84D' : '#B8CAE0', 4, 'right');
-  const waveNum = String(state.wave).padStart(2, '0');
-  drawStrokedText(ctx, `WAVE ${waveNum}`, w - 34, 68, '900 42px "Trebuchet MS", "Arial Black", sans-serif', '#4EF2C8', 7, 'right');
+  drawStrokedText(ctx, `WAVE ${String(state.wave).padStart(2, '0')}`, w - 34, 68, '900 42px "Trebuchet MS", "Arial Black", sans-serif', '#4EF2C8', 7, 'right');
 
   const wpW = 148;
   const wpX = w - 34 - wpW;
@@ -141,7 +171,6 @@ function drawLifeKiteIcon(ctx, cx, cy, filled) {
   ctx.lineTo(-11, 9);
   ctx.lineTo(-14, -6);
   ctx.closePath();
-
   if (filled) {
     ctx.strokeStyle = '#090D12';
     ctx.lineWidth = 5;
@@ -167,11 +196,10 @@ function drawLifeKiteIcon(ctx, cx, cy, filled) {
 }
 
 function drawWaveBanner(ctx, state) {
-  const alpha = Math.min(1, state.waveBannerTimer * 1.4);
   ctx.save();
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha = Math.min(1, state.waveBannerTimer * 1.4);
   const label = state.wave % 5 === 0 ? `WAVE ${String(state.wave).padStart(2, '0')} · RAIJIN GREAT-KITE` : `WAVE ${String(state.wave).padStart(2, '0')}`;
-  drawStrokedText(ctx, label, state.width * 0.5, 196, '900 38px "Trebuchet MS", "Arial Black", sans-serif', '#FFD84D', 7, 'center');
+  drawStrokedText(ctx, label, state.width * 0.5, 206, '900 38px "Trebuchet MS", "Arial Black", sans-serif', '#FFD84D', 7, 'center');
   ctx.restore();
 }
 
@@ -179,37 +207,99 @@ function drawAttractTitleOverlay(ctx, state, now) {
   const w = state.width;
   const h = state.height;
   ctx.save();
-  const veil = ctx.createRadialGradient(w * 0.5, h * 0.45, 90, w * 0.5, h * 0.5, w * 0.62);
-  veil.addColorStop(0, 'rgba(8, 12, 24, 0.52)');
-  veil.addColorStop(1, 'rgba(6, 10, 18, 0.72)');
+  const veil = ctx.createRadialGradient(w * 0.5, 255, 110, w * 0.5, h * 0.5, w * 0.65);
+  veil.addColorStop(0, 'rgba(10, 16, 32, 0.14)');
+  veil.addColorStop(1, 'rgba(6, 10, 20, 0.56)');
   ctx.fillStyle = veil;
   ctx.fillRect(0, 0, w, h);
 
-  drawHankoStamp(ctx, w * 0.5 + 266, 206, '六');
-  drawStrokedText(ctx, 'ROKKAKU', w * 0.5, 272, '900 108px "Trebuchet MS", "Arial Black", sans-serif', '#FFF9EC', 12, 'center');
-  drawStrokedText(ctx, 'EDO KITE-CUTTING ARCADE', w * 0.5, 324, '900 28px "Trebuchet MS", sans-serif', '#FFD84D', 6, 'center');
+  drawHeroRokkakuCrest(ctx, w * 0.5, 238, now);
 
-  const cardW = 860;
-  const cardH = 148;
-  const cx = w * 0.5 - cardW * 0.5;
-  const cy = 368;
-  drawChamferPanel(ctx, cx, cy, cardW, cardH, 16);
+  drawHankoStamp(ctx, w * 0.5 + 318, 330, '六');
+  drawStrokedText(ctx, 'ROKKAKU', w * 0.5, 396, '900 124px "Trebuchet MS", "Arial Black", sans-serif', '#FFF9EC', 14, 'center');
+  drawStrokedText(ctx, 'LOOP & SNAP TO SEVER · GRAZE FOR ×16', w * 0.5, 456, '900 34px "Trebuchet MS", "Arial Black", sans-serif', '#FFE46B', 7, 'center');
 
-  const cols = [
-    { x: cx + 145, title: '1 · WEAVE', desc: 'WASD / MOUSE STEER', color: '#4EF2C8' },
-    { x: cx + 430, title: '2 · GRAZE ×16', desc: 'CLOSE CALLS HEAT SILK', color: '#FFD84D' },
-    { x: cx + 715, title: '3 · SNAP & SNARE', desc: 'SPACE / CLICK TO SEVER', color: '#FF5E3A' },
-  ];
-  for (const col of cols) {
-    drawStrokedText(ctx, col.title, col.x, cy + 58, '900 26px "Trebuchet MS", "Arial Black", sans-serif', col.color, 5, 'center');
-    drawStrokedText(ctx, col.desc, col.x, cy + 104, '800 19px "Trebuchet MS", sans-serif', '#F2F6FC', 4, 'center');
-  }
-
-  const pulse = 0.8 + Math.sin(now * 0.008) * 0.2;
+  const pillW = 680;
+  const pillH = 74;
+  const px = w * 0.5 - pillW * 0.5;
+  const py = 516;
+  drawChamferPanel(ctx, px, py, pillW, pillH, 14);
+  const pulse = 0.84 + Math.sin(now * 0.008) * 0.16;
   ctx.globalAlpha = pulse;
-  drawStrokedText(ctx, 'PRESS SPACE OR CLICK TO LAUNCH', w * 0.5, 594, '900 36px "Trebuchet MS", "Arial Black", sans-serif', '#FFE97D', 7, 'center');
-  ctx.globalAlpha = 1;
-  drawStrokedText(ctx, 'CLOSE A SILK LOOP FOR 2× SILK SNARE & BULLET CANCEL   ·   R: INSTANT RETRY', w * 0.5, 646, '800 19px "Trebuchet MS", sans-serif', '#B8CAE0', 4, 'center');
+  drawStrokedText(ctx, 'PRESS SPACE OR CLICK TO LAUNCH', w * 0.5, py + 49, '900 34px "Trebuchet MS", "Arial Black", sans-serif', '#4EF2C8', 6, 'center');
+  ctx.restore();
+}
+
+function drawHeroRokkakuCrest(ctx, cx, cy, now) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const sway = Math.sin(now * 0.004) * 10;
+
+  ctx.strokeStyle = '#090D12';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(-46, 72);
+  ctx.quadraticCurveTo(-130 + sway, 130, -210, 118);
+  ctx.moveTo(46, 72);
+  ctx.quadraticCurveTo(130 - sway, 130, 210, 118);
+  ctx.stroke();
+  ctx.strokeStyle = '#FF4A28';
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(0, -108);
+  ctx.lineTo(86, -46);
+  ctx.lineTo(72, 54);
+  ctx.lineTo(0, 102);
+  ctx.lineTo(-72, 54);
+  ctx.lineTo(-86, -46);
+  ctx.closePath();
+  ctx.strokeStyle = '#090D12';
+  ctx.lineWidth = 10;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  const grad = ctx.createRadialGradient(-10, -24, 12, 0, 0, 112);
+  grad.addColorStop(0, '#FFFDF7');
+  grad.addColorStop(0.65, '#F8EDD2');
+  grad.addColorStop(1, '#D5B98A');
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.fillStyle = '#F5C542';
+  ctx.beginPath();
+  ctx.moveTo(0, -108);
+  ctx.lineTo(86, -46);
+  ctx.lineTo(0, -16);
+  ctx.lineTo(-86, -46);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#C92822';
+  ctx.beginPath();
+  ctx.arc(0, 44, 34, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#2B2116';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(0, -102);
+  ctx.lineTo(0, 96);
+  ctx.moveTo(-78, -42);
+  ctx.lineTo(78, -42);
+  ctx.moveTo(-64, 46);
+  ctx.lineTo(64, 46);
+  ctx.stroke();
+
+  ctx.fillStyle = '#4EF2C8';
+  ctx.strokeStyle = '#090D12';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 2, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -219,80 +309,31 @@ function drawGameOverSpotlight(ctx, state) {
   const hit = state.deathPos ?? { x: state.player.x, y: state.player.y };
 
   ctx.save();
-  const spot = ctx.createRadialGradient(hit.x, hit.y, 118, hit.x, hit.y, 310);
-  spot.addColorStop(0, 'rgba(6, 9, 15, 0.02)');
-  spot.addColorStop(0.55, 'rgba(6, 9, 15, 0.44)');
-  spot.addColorStop(1, 'rgba(6, 9, 15, 0.68)');
+  const spot = ctx.createRadialGradient(hit.x, hit.y, 128, hit.x, hit.y, 330);
+  spot.addColorStop(0, 'rgba(6, 9, 15, 0.0)');
+  spot.addColorStop(0.55, 'rgba(6, 9, 15, 0.42)');
+  spot.addColorStop(1, 'rgba(6, 9, 15, 0.66)');
   ctx.fillStyle = spot;
   ctx.fillRect(0, 0, w, h);
 
   ctx.strokeStyle = '#FF4422';
+  ctx.lineWidth = 5.5;
+  ctx.beginPath();
+  ctx.arc(hit.x, hit.y, 64, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#FFFDF5';
   ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(hit.x, hit.y, 52, 0, Math.PI * 2);
+  ctx.moveTo(hit.x - 58, hit.y + 44);
+  ctx.lineTo(hit.x + 58, hit.y - 44);
+  ctx.stroke();
+  ctx.strokeStyle = '#FF4422';
+  ctx.lineWidth = 2.4;
   ctx.stroke();
 
-  ctx.strokeStyle = '#FFF3DC';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([9, 6]);
-  ctx.beginPath();
-  ctx.arc(hit.x, hit.y, 76, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  for (let i = 0; i < 10; i++) {
-    const a = (Math.PI * 2 * i) / 10 + 0.2;
-    ctx.strokeStyle = i % 2 === 0 ? '#FFE97D' : '#FF5A36';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(hit.x + Math.cos(a) * 20, hit.y + Math.sin(a) * 20);
-    ctx.lineTo(hit.x + Math.cos(a) * 42, hit.y + Math.sin(a) * 42);
-    ctx.stroke();
-  }
-
-  drawStrokedText(ctx, 'FATAL HIT', hit.x, Math.max(140, hit.y - 90), '900 28px "Trebuchet MS", "Arial Black", sans-serif', '#FF5A36', 6, 'center');
-  ctx.restore();
-}
-
-function drawGameOverPlaque(ctx, state, now) {
-  const w = state.width;
-  const h = state.height;
-  const hit = state.deathPos ?? { x: state.player.x, y: state.player.y };
-
-  ctx.save();
-  const panelW = 600;
-  const panelH = 382;
-  let px = w * 0.5 - panelW * 0.5;
-  let py = h * 0.53 - panelH * 0.5;
-  if (hit.x > px - 60 && hit.x < px + panelW + 60 && hit.y > py - 50 && hit.y < py + panelH + 50) {
-    px = hit.x < w * 0.5 ? w - panelW - 52 : 52;
-    py = 216;
-  }
-
-  drawChamferPanel(ctx, px, py, panelW, panelH, 20);
-  drawHankoStamp(ctx, px + panelW - 46, py + 48, '終');
-
-  const cx = px + panelW * 0.5;
-  drawStrokedText(ctx, 'GAME OVER', cx, py + 70, '900 62px "Trebuchet MS", "Arial Black", sans-serif', '#FF5232', 8, 'center');
-
-  const causeText = state.deathCause || 'SEVERED IN FLIGHT';
-  ctx.fillStyle = '#731710';
-  ctx.strokeStyle = '#FF5A36';
-  ctx.lineWidth = 3;
-  ctx.fillRect(px + 32, py + 92, panelW - 64, 44);
-  ctx.strokeRect(px + 32, py + 92, panelW - 64, 44);
-  drawStrokedText(ctx, causeText, cx, py + 122, '900 22px "Trebuchet MS", sans-serif', '#FFF2EC', 4, 'center');
-
-  drawStrokedText(ctx, 'FINAL SCORE', cx, py + 168, '900 17px "Trebuchet MS", sans-serif', '#B8CAE0', 4, 'center');
-  const finalStr = String(state.score).padStart(6, '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  drawStrokedText(ctx, finalStr, cx, py + 230, '900 68px "Trebuchet MS", "Arial Black", sans-serif', '#FFE46B', 8, 'center');
-
-  const statsLine = `WAVE ${String(state.wave).padStart(2, '0')} · RANK ${state.rankGrade} · CHAIN ×${state.bestChain} · ${state.snareCount} SNARES`;
-  drawStrokedText(ctx, statsLine, cx, py + 280, '900 20px "Trebuchet MS", sans-serif', '#FFF9EC', 4, 'center');
-
-  const pulse = 0.8 + Math.sin(now * 0.01) * 0.2;
-  ctx.globalAlpha = pulse;
-  drawStrokedText(ctx, 'PRESS R / SPACE / CLICK — INSTANT RETRY', cx, py + 342, '900 24px "Trebuchet MS", "Arial Black", sans-serif', '#4EF2C8', 6, 'center');
+  drawStrokedText(ctx, 'FATAL HIT', hit.x, Math.max(140, hit.y - 82), '900 32px "Trebuchet MS", "Arial Black", sans-serif', '#FF5A36', 6, 'center');
   ctx.restore();
 }
 
@@ -302,11 +343,11 @@ function drawHankoStamp(ctx, cx, cy, glyph) {
   ctx.rotate(-0.08);
   ctx.fillStyle = '#B8221A';
   ctx.strokeStyle = '#FFF2DF';
-  ctx.lineWidth = 2.5;
-  ctx.fillRect(-20, -20, 40, 40);
-  ctx.strokeRect(-20, -20, 40, 40);
+  ctx.lineWidth = 3;
+  ctx.fillRect(-23, -23, 46, 46);
+  ctx.strokeRect(-23, -23, 46, 46);
   ctx.fillStyle = '#FFF6E8';
-  ctx.font = '900 24px serif';
+  ctx.font = '900 28px serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(glyph, 0, 2);
@@ -324,13 +365,11 @@ function drawChamferPanel(ctx, x, y, w, h, cut) {
   ctx.lineTo(x, y + h - cut);
   ctx.lineTo(x, y + cut);
   ctx.closePath();
-
   ctx.fillStyle = 'rgba(10, 14, 24, 0.93)';
   ctx.fill();
   ctx.strokeStyle = '#F5C542';
   ctx.lineWidth = 4;
   ctx.stroke();
-
   ctx.strokeStyle = 'rgba(255, 68, 34, 0.72)';
   ctx.lineWidth = 1.8;
   ctx.strokeRect(x + 9, y + 9, w - 18, h - 18);

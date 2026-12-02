@@ -1,21 +1,58 @@
 import { nextRandom } from './state.js';
-import { buildFormationSpawns, fireRaijinBossPattern, updateWindSlipstreams } from './patterns.js';
 import { spawnPopup, spawnShards, spawnShockwave, triggerHitstop, triggerShake } from './scoring.js';
 import { distPointToSegment } from './ribbon.js';
 
-export function spawnWave(state, waveNumber) {
-  state.wave = waveNumber;
+export function spawnWave(state, wave) {
+  state.wave = wave;
   state.waveKills = 0;
   state.waveProgress = 0;
   state.waveBannerTimer = 1.6;
-  state.spawnQueue = buildFormationSpawns(state, waveNumber);
+  state.spawnQueue = buildFormationSpawns(state, wave);
   state.waveQuota = state.spawnQueue.length;
 }
 
-export function stepWaveAndEnemies(state, dt, audio) {
-  if (state.waveBannerTimer > 0) {
-    state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
+export function fireRaijinBossPattern(state, boss, toPlayer) {
+  const liveDrums = (boss.drums || []).filter((d) => d.alive).length;
+  boss.patternStep = (boss.patternStep || 0) + 1;
+
+  if (liveDrums >= 3) {
+    const spokes = 12;
+    const spin = boss.patternStep * 0.24;
+    for (let i = 0; i < spokes; i++) {
+      const a = spin + (Math.PI * 2 * i) / spokes;
+      pushOrb(state, boss.x + Math.cos(a) * 58, boss.y + Math.sin(a) * 58, Math.cos(a) * 225, Math.sin(a) * 225, 10);
+    }
+    boss.fireTimer = 1.45;
+    return;
   }
+
+  if (liveDrums === 2) {
+    const spokes = 10;
+    const spin = boss.patternStep * 0.32;
+    for (let i = 0; i < spokes; i++) {
+      const a = spin + (Math.PI * 2 * i) / spokes;
+      pushOrb(state, boss.x + Math.cos(a) * 56, boss.y + Math.sin(a) * 56, Math.cos(a) * 245, Math.sin(a) * 245, 10);
+    }
+    state.thunderLanes.push({
+      x1: boss.x, y1: boss.y, angle: toPlayer, width: 34, telegraph: 0.72, active: 0.26, age: 0,
+    });
+    boss.fireTimer = 1.35;
+    return;
+  }
+
+  const ringCount = 14;
+  const gapAngle = toPlayer + Math.sin(boss.patternStep) * 0.4;
+  for (let i = 0; i < ringCount; i++) {
+    const a = (Math.PI * 2 * i) / ringCount;
+    const diff = Math.abs(Math.atan2(Math.sin(a - gapAngle), Math.cos(a - gapAngle)));
+    if (diff < 0.36) continue;
+    pushOrb(state, boss.x + Math.cos(a) * 58, boss.y + Math.sin(a) * 58, Math.cos(a) * 260, Math.sin(a) * 260, 10.5);
+  }
+  boss.fireTimer = 1.15;
+}
+
+export function stepWaveAndEnemies(state, dt, audio) {
+  if (state.waveBannerTimer > 0) state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
   updateWindSlipstreams(state, dt);
 
   if (state.spawnQueue.length > 0) {
@@ -61,7 +98,7 @@ export function stepWaveAndEnemies(state, dt, audio) {
     if (e.kind === 'dragon' && e.segments && p.alive && p.invuln <= 0) {
       for (const seg of e.segments) {
         if (Math.hypot(seg.x - p.x, seg.y - p.y) <= p.radius + 14) {
-          handlePlayerHit(state, e, 'DRAGON-TRAIN CENTIPEDE', { x: seg.x, y: seg.y }, audio);
+          handlePlayerHit(state, e, 'MUKADE DRAGON-TRAIN', { x: seg.x, y: seg.y }, audio);
           return;
         }
       }
@@ -108,7 +145,6 @@ export function stepWaveAndEnemies(state, dt, audio) {
 
   state.nearestThreatId = nearestId;
   state.nearestThreatDist = nearestDist;
-
   state.enemies = state.enemies.filter((e) => e.alive);
   state.projectiles = state.projectiles.filter((pr) => pr.alive);
 
@@ -122,7 +158,7 @@ export function stepWaveAndEnemies(state, dt, audio) {
 }
 
 export function spawnEnemyEntity(state, kind, customPos = null) {
-  const pos = customPos ?? pickEdgeSpawn(state);
+  const pos = customPos ?? pickSafeEdgeSpawn(state);
   const p = state.player;
   const angle = Math.atan2(p.y - pos.y, p.x - pos.x);
   const speedScale = 1 + (state.wave - 1) * 0.06;
@@ -141,13 +177,13 @@ export function spawnEnemyEntity(state, kind, customPos = null) {
     speed: 178 * speedScale,
     primaryColor: '#FF4422',
     accentColor: '#FFE4D6',
-    telegraph: customPos ? 0 : 0.45,
+    telegraph: state.shotMode ? 0 : kind === 'raijin' ? 0.85 : customPos ? 0 : 0.45,
     age: 0,
     alive: true,
     grazeCooldown: 0,
     shieldFlash: 0,
     phase: nextRandom(state) * Math.PI * 2,
-    fireTimer: 1.4,
+    fireTimer: kind === 'pinwheel' ? 1.8 : 1.4,
     patternStep: 0,
     segments: null,
     drums: null,
@@ -165,6 +201,12 @@ export function spawnEnemyEntity(state, kind, customPos = null) {
     base.speed = 92 * speedScale;
     base.primaryColor = '#FFB020';
     base.accentColor = '#FFF3CC';
+  } else if (kind === 'pinwheel') {
+    base.label = 'KAZAGURUMA PINWHEEL';
+    base.radius = 27;
+    base.speed = 78 * speedScale;
+    base.primaryColor = '#FF6A2B';
+    base.accentColor = '#FFF3CC';
   } else if (kind === 'ironprow') {
     base.label = 'IRON-PROW ROKKAKU';
     base.radius = 32;
@@ -179,28 +221,99 @@ export function spawnEnemyEntity(state, kind, customPos = null) {
     base.accentColor = '#FFD84D';
     base.segments = [];
     for (let i = 1; i <= 5; i++) {
-      base.segments.push({
-        x: pos.x - Math.cos(angle) * i * 34,
-        y: pos.y - Math.sin(angle) * i * 34,
-      });
+      base.segments.push({ x: pos.x - Math.cos(angle) * i * 34, y: pos.y - Math.sin(angle) * i * 34 });
     }
   } else if (kind === 'raijin') {
     base.label = 'RAIJIN GREAT-KITE';
     base.x = customPos ? customPos.x : 940;
-    base.y = customPos ? customPos.y : 250;
-    base.radius = 84;
+    base.y = customPos ? customPos.y : 275;
+    base.radius = 88;
     base.speed = 70;
     base.primaryColor = '#E82924';
     base.accentColor = '#FFD84D';
     base.drums = [
-      { ox: -98, oy: -28, alive: true },
-      { ox: 0, oy: -86, alive: true },
-      { ox: 98, oy: -28, alive: true },
+      { ox: -108, oy: -42, alive: true },
+      { ox: 0, oy: -98, alive: true },
+      { ox: 108, oy: -42, alive: true },
     ];
   }
 
   state.enemies.push(base);
   return base;
+}
+
+export function spawnSlipstream(state, slot = 0) {
+  const yBase = slot === 0 ? 275 + nextRandom(state) * 140 : 495 + nextRandom(state) * 125;
+  const dir = slot % 2 === 0 ? 1 : -1;
+  state.slipstreams.push({
+    x0: dir > 0 ? 110 : state.width - 110,
+    y0: yBase,
+    cx: state.width * 0.5 + (nextRandom(state) - 0.5) * 180,
+    cy: yBase + (dir > 0 ? -95 : 95),
+    x2: dir > 0 ? state.width - 110 : 110,
+    y2: yBase + (dir > 0 ? 55 : -55),
+    width: 56,
+    dir,
+    age: 0,
+    life: 13.5,
+  });
+}
+
+function updateWindSlipstreams(state, dt) {
+  if (state.wave < 2 && state.mode === 'playing') {
+    state.slipstreams = [];
+    state.player.inSlipstream = false;
+    return;
+  }
+  if (state.slipstreams.length === 0) {
+    spawnSlipstream(state, 0);
+    if (state.wave >= 4) spawnSlipstream(state, 1);
+  }
+  const p = state.player;
+  p.inSlipstream = false;
+  for (let i = state.slipstreams.length - 1; i >= 0; i--) {
+    const s = state.slipstreams[i];
+    s.age += dt;
+    if (s.age >= s.life) {
+      state.slipstreams.splice(i, 1);
+      continue;
+    }
+    for (let k = 0; k <= 10; k++) {
+      const t = k / 10;
+      const u = 1 - t;
+      const sx = u * u * s.x0 + 2 * u * t * s.cx + t * t * s.x2;
+      const sy = u * u * s.y0 + 2 * u * t * s.cy + t * t * s.y2;
+      if (Math.hypot(p.x - sx, p.y - sy) <= s.width * 0.78) {
+        p.inSlipstream = true;
+        break;
+      }
+    }
+  }
+}
+
+function buildFormationSpawns(state, waveNumber) {
+  const queue = [];
+  if (waveNumber % 5 === 0) {
+    queue.push({ kind: 'raijin', pos: { x: 940, y: 275 } });
+    const escorts = Math.min(6, 2 + Math.floor(waveNumber / 2));
+    for (let i = 0; i < escorts; i++) queue.push({ kind: i % 2 === 0 ? 'lantern' : 'darter', pos: null });
+    return queue;
+  }
+
+  const formations = Math.min(4, 1 + Math.floor(waveNumber / 2));
+  for (let f = 0; f < formations; f++) {
+    const roll = nextRandom(state);
+    if (waveNumber >= 4 && roll < 0.24) {
+      queue.push({ kind: 'ironprow', pos: null }, { kind: 'lantern', pos: null }, { kind: 'swooper', pos: null });
+    } else if (waveNumber >= 3 && roll < 0.48) {
+      queue.push({ kind: 'pinwheel', pos: null }, { kind: 'lantern', pos: null }, { kind: 'darter', pos: null });
+    } else if (waveNumber >= 6 && roll < 0.68) {
+      queue.push({ kind: 'dragon', pos: null }, { kind: 'lantern', pos: null });
+    } else {
+      queue.push({ kind: 'darter', pos: null }, { kind: 'darter', pos: null }, { kind: waveNumber >= 2 ? 'swooper' : 'darter', pos: null });
+    }
+  }
+  return queue;
 }
 
 function updateEnemyMovement(state, e, dt) {
@@ -222,6 +335,18 @@ function updateEnemyMovement(state, e, dt) {
     e.angle = toPlayer + Math.sin(e.age * 2.2 + e.phase) * 0.35;
     e.vx = Math.cos(e.angle) * e.speed;
     e.vy = Math.sin(e.angle) * e.speed;
+  } else if (e.kind === 'pinwheel') {
+    e.angle += 2.6 * dt;
+    e.vx = Math.cos(toPlayer + 0.6) * e.speed;
+    e.vy = Math.sin(toPlayer + 0.6) * e.speed;
+    e.fireTimer -= dt;
+    if (e.fireTimer <= 0) {
+      e.fireTimer = 2.1;
+      for (let i = 0; i < 4; i++) {
+        const a = e.angle + (Math.PI * 0.5 * i);
+        pushOrb(state, e.x + Math.cos(a) * 26, e.y + Math.sin(a) * 26, Math.cos(a) * 168, Math.sin(a) * 168, 8.5);
+      }
+    }
   } else if (e.kind === 'ironprow') {
     const turn = wrapAngle(toPlayer - e.angle);
     e.angle += Math.max(-1.45 * dt, Math.min(1.45 * dt, turn));
@@ -235,14 +360,12 @@ function updateEnemyMovement(state, e, dt) {
     e.vy = Math.sin(e.angle) * e.speed;
   } else if (e.kind === 'raijin') {
     const targetX = 880 + Math.sin(e.age * 0.85) * 210;
-    const targetY = 265 + Math.cos(e.age * 1.2) * 65;
+    const targetY = 275 + Math.cos(e.age * 1.2) * 62;
     e.vx = (targetX - e.x) * 1.6;
     e.vy = (targetY - e.y) * 1.6;
     e.angle = toPlayer;
     e.fireTimer -= dt;
-    if (e.fireTimer <= 0) {
-      fireRaijinBossPattern(state, e, toPlayer);
-    }
+    if (e.fireTimer <= 0) fireRaijinBossPattern(state, e, toPlayer);
   }
 
   e.x = Math.max(42, Math.min(state.width - 42, e.x + e.vx * dt));
@@ -265,6 +388,10 @@ function updateEnemyMovement(state, e, dt) {
   }
 }
 
+function pushOrb(state, x, y, vx, vy, radius) {
+  state.projectiles.push({ id: state.nextEntityId++, kind: 'raikyu', x, y, vx, vy, radius, age: 0, alive: true });
+}
+
 function handlePlayerHit(state, killer, causeLabel, hitPos, audio) {
   const p = state.player;
   state.lives = Math.max(0, state.lives - 1);
@@ -278,14 +405,7 @@ function handlePlayerHit(state, killer, causeLabel, hitPos, audio) {
     p.alive = false;
     state.mode = 'gameover';
     state.deathCause = `SEVERED BY ${causeLabel}`;
-    state.deathKiller = {
-      id: killer.id,
-      kind: killer.kind,
-      label: causeLabel,
-      x: killer.x,
-      y: killer.y,
-      radius: killer.radius ?? 26,
-    };
+    state.deathKiller = { id: killer.id, kind: killer.kind, label: causeLabel, x: killer.x, y: killer.y, radius: killer.radius ?? 26 };
     state.deathPos = { x: hitPos.x, y: hitPos.y };
     triggerHitstop(state, 0.14);
     triggerShake(state, 11, 0.28);
@@ -300,12 +420,27 @@ function handlePlayerHit(state, killer, causeLabel, hitPos, audio) {
   if (audio) audio.playPlayerHit(false, state.muted);
 }
 
-function pickEdgeSpawn(state) {
-  const side = Math.floor(nextRandom(state) * 4);
-  if (side === 0) return { x: 70 + nextRandom(state) * (state.width - 140), y: 112 };
-  if (side === 1) return { x: state.width - 46, y: 125 + nextRandom(state) * (state.height - 190) };
-  if (side === 2) return { x: 70 + nextRandom(state) * (state.width - 140), y: state.height - 48 };
-  return { x: 46, y: 125 + nextRandom(state) * (state.height - 190) };
+function pickSafeEdgeSpawn(state) {
+  const p = state.player;
+  let best = { x: 80, y: 120 };
+  let bestDist = -1;
+  for (let i = 0; i < 8; i++) {
+    const side = Math.floor(nextRandom(state) * 4);
+    const cand = side === 0
+      ? { x: 70 + nextRandom(state) * (state.width - 140), y: 112 }
+      : side === 1
+        ? { x: state.width - 46, y: 125 + nextRandom(state) * (state.height - 190) }
+        : side === 2
+          ? { x: 70 + nextRandom(state) * (state.width - 140), y: state.height - 48 }
+          : { x: 46, y: 125 + nextRandom(state) * (state.height - 190) };
+    const d = Math.hypot(cand.x - p.x, cand.y - p.y);
+    if (d >= 240) return cand;
+    if (d > bestDist) {
+      bestDist = d;
+      best = cand;
+    }
+  }
+  return best;
 }
 
 function wrapAngle(a) {

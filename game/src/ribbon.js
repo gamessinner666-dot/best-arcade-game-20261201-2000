@@ -1,9 +1,9 @@
 import { getHeatTier } from './state.js';
 import { addThreadHeat, awardSliceCombo, commitHighScore, spawnGoldSpools, spawnPopup, spawnShards, spawnShockwave, triggerHitstop, triggerShake, updateRankGrade } from './scoring.js';
 
-export function updateSilkRibbon(state, dt, snapTriggered, audio) {
+export function updateSilkRibbon(state, dt, snap, audio) {
   const p = state.player;
-  if (!p.alive) return;
+  if (!p.alive) return false;
 
   if (p.snapCooldown > 0) p.snapCooldown = Math.max(0, p.snapCooldown - dt);
   if (p.snapActive > 0) {
@@ -16,9 +16,7 @@ export function updateSilkRibbon(state, dt, snapTriggered, audio) {
   if (p.grazeFlash > 0) p.grazeFlash = Math.max(0, p.grazeFlash - dt);
 
   const trail = p.trail;
-  for (let i = 0; i < trail.length; i++) {
-    trail[i].age += dt;
-  }
+  for (let i = 0; i < trail.length; i++) trail[i].age += dt;
   const head = trail[0];
   if (!head || Math.hypot(p.x - head.x, p.y - head.y) >= 8) {
     trail.unshift({ x: p.x, y: p.y, age: 0 });
@@ -29,29 +27,22 @@ export function updateSilkRibbon(state, dt, snapTriggered, audio) {
     trail.pop();
   }
 
-  p.armedLoop = detectSilkLoop(trail);
+  const liveLoop = detectSilkLoop(trail);
+  if (liveLoop) {
+    p.armedLoop = liveLoop;
+    p.armedLoopGrace = 0.28;
+  } else if (p.armedLoopGrace > 0) {
+    p.armedLoopGrace = Math.max(0, p.armedLoopGrace - dt);
+    if (p.armedLoopGrace === 0) p.armedLoop = null;
+  }
+
   checkPassiveGrazes(state, audio);
 
-  if (snapTriggered && p.snapCooldown <= 0 && trail.length >= 4) {
+  if (snap && p.snapCooldown <= 0 && trail.length >= 4) {
     executeSnapWhip(state, audio);
     return true;
   }
   return false;
-}
-
-export function detectSilkLoop(trail) {
-  if (!trail || trail.length < 10) return null;
-  const head = trail[0];
-  for (let i = 7; i < trail.length; i++) {
-    if (Math.hypot(head.x - trail[i].x, head.y - trail[i].y) <= 56) {
-      const poly = trail.slice(0, i + 1).map((pt) => ({ x: pt.x, y: pt.y }));
-      const area = polygonArea(poly);
-      if (area >= 2600) {
-        return { poly, center: polygonCentroid(poly), area };
-      }
-    }
-  }
-  return null;
 }
 
 export function executeSnapWhip(state, audio) {
@@ -95,19 +86,19 @@ export function executeSnapWhip(state, audio) {
       color: tier.glow,
       edge: tier.edge,
       age: 0,
-      life: 0.42,
+      life: 0.44,
     });
-    spawnShockwave(state, loop.center.x, loop.center.y, 145, '#FFD84D', 6);
+    spawnShockwave(state, loop.center.x, loop.center.y, 148, '#FFD84D', 6);
+    if (audio) audio.playSilkSnare(state.muted);
+  } else if (audio) {
+    audio.playSnapWhip(state.multiplier, state.muted);
   }
-
-  if (audio) audio.playSnapWhip(state.multiplier, state.muted);
 
   let grazeNearPlayer = 0;
   const grazeRange = p.grazeRadius + (p.inSlipstream ? 20 : 0);
   for (const e of state.enemies) {
     if (!e.alive || e.telegraph > 0) continue;
-    const d = Math.hypot(e.x - p.x, e.y - p.y);
-    if (d <= grazeRange + e.radius + 14) {
+    if (Math.hypot(e.x - p.x, e.y - p.y) <= grazeRange + e.radius + 14) {
       grazeNearPlayer++;
       p.grazeFlash = 0.3;
     }
@@ -120,7 +111,10 @@ export function executeSnapWhip(state, audio) {
   for (const e of state.enemies) {
     if (!e.alive || e.telegraph > 0) continue;
     const insideSnare = loop && pointInPolygon(e.x, e.y, loop.poly);
-    const hitChord = distPointToSegment(e.x, e.y, ax, ay, effectiveBx, effectiveBy) <= e.radius + 22;
+    let hitChord = distPointToSegment(e.x, e.y, ax, ay, effectiveBx, effectiveBy) <= e.radius + 22;
+    if (!hitChord && e.kind === 'raijin' && e.drums) {
+      hitChord = e.drums.some((d) => d.alive && distPointToSegment(e.x + d.ox, e.y + d.oy, ax, ay, effectiveBx, effectiveBy) <= 36);
+    }
     const hitTrail = isNearTrail(e.x, e.y, sweepPoly, e.radius + 15);
     if (!insideSnare && !hitChord && !hitTrail) continue;
 
@@ -150,8 +144,7 @@ export function executeSnapWhip(state, audio) {
     for (const e of sliced) {
       if (!e.alive) continue;
       if (e.kind === 'raijin') {
-        const nodeKilled = damageRaijinBoss(state, e, ax, ay, effectiveBx, effectiveBy, audio);
-        if (nodeKilled) {
+        if (damageRaijinBoss(state, e, ax, ay, effectiveBx, effectiveBy, audio)) {
           totalKills++;
           sumX += e.x;
           sumY += e.y;
@@ -174,9 +167,7 @@ export function executeSnapWhip(state, audio) {
       spawnShockwave(state, e.x, e.y, 68, tier.edge, 4.5);
       spawnGoldSpools(state, e.x, e.y, 2);
 
-      if (e.kind === 'lantern') {
-        lanternBlasts.push({ x: e.x, y: e.y });
-      }
+      if (e.kind === 'lantern') lanternBlasts.push({ x: e.x, y: e.y });
     }
 
     for (const blast of lanternBlasts) {
@@ -187,7 +178,11 @@ export function executeSnapWhip(state, audio) {
         if (!other.alive || other.telegraph > 0) continue;
         if (Math.hypot(other.x - blast.x, other.y - blast.y) <= 185 + other.radius) {
           if (other.kind === 'raijin') {
-            damageRaijinBoss(state, other, blast.x, blast.y, other.x, other.y, audio);
+            if (damageRaijinBoss(state, other, blast.x, blast.y, other.x, other.y, audio)) {
+              totalKills++;
+              sumX += other.x;
+              sumY += other.y;
+            }
           } else {
             other.alive = false;
             totalKills++;
@@ -208,19 +203,51 @@ export function executeSnapWhip(state, audio) {
     }
   }
 
+  let cancelled = 0;
+  let cancelX = 0;
+  let cancelY = 0;
   for (const proj of state.projectiles) {
     if (!proj.alive) continue;
-    const cancelledBySnare = loop && pointInPolygon(proj.x, proj.y, loop.poly);
-    const cancelledByChord = distPointToSegment(proj.x, proj.y, ax, ay, effectiveBx, effectiveBy) <= proj.radius + 15;
-    if (cancelledBySnare || cancelledByChord) {
+    const bySnare = loop && pointInPolygon(proj.x, proj.y, loop.poly);
+    const byChord = distPointToSegment(proj.x, proj.y, ax, ay, effectiveBx, effectiveBy) <= proj.radius + 18;
+    if (bySnare || byChord) {
       proj.alive = false;
-      spawnShards(state, proj.x, proj.y, 5, '#FFD84D', '#FFF3DC', 160);
+      cancelled++;
+      cancelX += proj.x;
+      cancelY += proj.y;
+      spawnShockwave(state, proj.x, proj.y, 44, '#FFE46B', 4);
+      spawnShards(state, proj.x, proj.y, 6, '#FFE46B', '#FFF9EC', 180);
       spawnGoldSpools(state, proj.x, proj.y, 1);
+    }
+  }
+
+  if (cancelled > 0) {
+    state.score += cancelled * 250 * state.multiplier;
+    addThreadHeat(state, cancelled * 3);
+    commitHighScore(state);
+    updateRankGrade(state);
+    if (audio) audio.playBulletCancel(state.muted);
+    if (cancelled >= 2) {
+      spawnPopup(state, cancelX / cancelled, cancelY / cancelled + 42, `BULLET CANCEL ×${cancelled}!`, '#FFE46B', 22);
     }
   }
 
   p.trail = [{ x: p.x, y: p.y, age: 0 }];
   p.armedLoop = null;
+  p.armedLoopGrace = 0;
+}
+
+export function detectSilkLoop(trail) {
+  if (!trail || trail.length < 10) return null;
+  const head = trail[0];
+  for (let i = 7; i < trail.length; i++) {
+    if (Math.hypot(head.x - trail[i].x, head.y - trail[i].y) <= 58) {
+      const poly = trail.slice(0, i + 1).map((pt) => ({ x: pt.x, y: pt.y }));
+      const area = polygonArea(poly);
+      if (area >= 2600) return { poly, center: polygonCentroid(poly), area };
+    }
+  }
+  return null;
 }
 
 function checkPassiveGrazes(state, audio) {
@@ -250,8 +277,7 @@ function isFrontalShieldHit(enemy, x1, y1, x2, y2) {
   const dx = mx - enemy.x;
   const dy = my - enemy.y;
   const len = Math.hypot(dx, dy) || 1;
-  const dot = (dx / len) * Math.cos(enemy.angle) + (dy / len) * Math.sin(enemy.angle);
-  return dot > 0.42;
+  return (dx / len) * Math.cos(enemy.angle) + (dy / len) * Math.sin(enemy.angle) > 0.42;
 }
 
 function severDragonTrain(state, head) {
@@ -276,9 +302,7 @@ function damageRaijinBoss(state, boss, x1, y1, x2, y2, audio) {
   let bestDist = Infinity;
   for (const node of boss.drums) {
     if (!node.alive) continue;
-    const wx = boss.x + node.ox;
-    const wy = boss.y + node.oy;
-    const d = distPointToSegment(wx, wy, x1, y1, x2, y2);
+    const d = distPointToSegment(boss.x + node.ox, boss.y + node.oy, x1, y1, x2, y2);
     if (d < bestDist) {
       bestDist = d;
       hitNode = node;
@@ -293,8 +317,7 @@ function damageRaijinBoss(state, boss, x1, y1, x2, y2, audio) {
   triggerHitstop(state, 0.065);
   triggerShake(state, 10, 0.24);
 
-  const remaining = boss.drums.filter((d) => d.alive).length;
-  if (remaining === 0) {
+  if (boss.drums.every((d) => !d.alive)) {
     boss.alive = false;
     state.score += 15000;
     commitHighScore(state);
@@ -348,9 +371,7 @@ function pointInPolygon(px, py, poly) {
 
 function isNearTrail(px, py, pts, threshold) {
   for (let i = 0; i < pts.length - 1; i++) {
-    if (distPointToSegment(px, py, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= threshold) {
-      return true;
-    }
+    if (distPointToSegment(px, py, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= threshold) return true;
   }
   return false;
 }
